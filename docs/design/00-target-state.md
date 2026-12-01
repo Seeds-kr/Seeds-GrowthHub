@@ -543,10 +543,10 @@ graph LR
 
 | 항목 | 언제 결정 |
 |---|---|
-| `/admin/reflections` placeholder를 제거할지, 정책 안내 페이지로 바꿀지 | W8 이전 |
+| ~~`/admin/reflections` placeholder를 제거할지, 정책 안내 페이지로 바꿀지~~ | **해소** — W6에서 제거(위 §3.6 표) |
 | `programs`를 Curriculum Module / Track / Program 중 무엇으로 재정의할지 | Parallel B |
 | 알럼나이 접근 범위 | 알럼나이 기능 검토 시 |
 | 졸업·기수 종료 후 가시성 변화 (아카이브 정책) | Phase 4 |
 | 학생이 자기 산출물을 외부 공개(포트폴리오)할 수 있는가 | Parallel B 이후 |
-| `attachments` 서명 URL 만료 정책 | Object Storage 확장 시 |
+| ~~`attachments` 서명 URL 만료 정책~~ | **해당 없어짐** — 서명 URL 을 더 쓰지 않는다. 업로드는 API 가 바이트를 직접 받고, 다운로드는 권한 확인 뒤 서버가 흘려보낸다(`routes/attachments.ts`). Object Storage 로 다시 옮기면 그때 다시 연다 |
 | 운영진 담당 범위(scope) 표현이 필요해지는 시점 | 실제 요구 발생 시 |

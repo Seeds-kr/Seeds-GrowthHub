@@ -328,7 +328,7 @@ C  /admin/tasks (칸반) · /admin/documents/:id (분할 편집) · /admin/meeti
 
 | 화면 | 등급 | 근거 |
 |---|---|---|
-| `/evaluator` · `/evaluator/applications/:id` | **B** | §6.2가 분류하지 않은 축이다. 상세는 이미 `md:grid-cols-3`로 접혀 깨지지 않으므로 C가 막을 대상이 없고, [HANDOFF §5.4](../HANDOFF.md)가 `/evaluator/*` 게이트가 배정 멘토를 잠그는 사고를 경고한다. 루브릭이 넓어져 375px에서 깨지면 재검토 |
+| `/evaluator` · `/evaluator/applications/:id` | **B** | §6.2가 분류하지 않은 축이다. 상세는 이미 `md:grid-cols-3`로 접혀 깨지지 않으므로 C가 막을 대상이 없고, [HANDOFF §5.4](../HANDOFF.md)가 `/evaluator/*` 게이트가 배정 멘토를 잠그는 사고를 경고한다. 루브릭이 넓어져 375px에서 깨지면 재검토. 2026-12-01 실측에서 목록 표가 375px 에 짓눌려 `sm` 미만은 학교·배정일을 숨긴다 |
 | `/login` · `/admin/login` · `/student/login` · `/activate/:token` | **A** | 폰에서 가장 많이 열리는 진입점이다. 여기가 깨지면 아래 전 등급이 무의미해진다 |
 | W8 placeholder 8개 | **B** | 실체화될 때 등급 없는 상태로 시작하지 않게 미리 선언. 넓은 표·일괄 편집으로 판명되면 그때 C로 내린다 |
 

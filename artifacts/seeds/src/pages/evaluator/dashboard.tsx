@@ -66,12 +66,17 @@ export default function EvaluatorDashboard() {
         <Table>
           <TableHeader>
             <TableRow>
+              {/* 375px 에서 여섯 칸이 다 들어가면 표가 짓눌려 "면접평가" 가 한 글자씩
+                  세로로 쌓이고 날짜가 쪼개진다(2026-12-01 실측). 표에 최소 너비를 줘서
+                  가로 스크롤시키면 이번엔 "열기" 가 화면 밖으로 밀려 할 일이 안 보인다.
+                  그래서 sm 미만에서는 학교·배정일을 숨기고(학교는 상세에 있다) 짧은 칸의
+                  줄바꿈을 막는다 — 지원자·단계·평가서·열기가 한 화면에 든다. */}
               <TableHead>지원자</TableHead>
-              <TableHead>학교</TableHead>
-              <TableHead>단계</TableHead>
-              <TableHead>평가서</TableHead>
-              <TableHead>배정일</TableHead>
-              <TableHead className="text-right">동작</TableHead>
+              <TableHead className="hidden sm:table-cell">학교</TableHead>
+              <TableHead className="whitespace-nowrap">단계</TableHead>
+              <TableHead className="whitespace-nowrap">평가서</TableHead>
+              <TableHead className="hidden sm:table-cell">배정일</TableHead>
+              <TableHead className="whitespace-nowrap text-right">동작</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -137,9 +142,9 @@ function AssignmentRow({ a, done }: { a: EvaluatorAssignmentItem; done?: boolean
       className={done ? "text-muted-foreground" : undefined}
     >
       <TableCell className={done ? "font-normal" : "font-medium"}>{a.applicantName}</TableCell>
-      <TableCell>{a.applicantSchool}</TableCell>
-      <TableCell>{stageLabels[a.stage] ?? a.stage}</TableCell>
-      <TableCell>
+      <TableCell className="hidden sm:table-cell">{a.applicantSchool}</TableCell>
+      <TableCell className="whitespace-nowrap">{stageLabels[a.stage] ?? a.stage}</TableCell>
+      <TableCell className="whitespace-nowrap">
         {a.hasEvaluation ? (
           <Badge className="font-normal">제출됨</Badge>
         ) : (
@@ -148,8 +153,10 @@ function AssignmentRow({ a, done }: { a: EvaluatorAssignmentItem; done?: boolean
           </Badge>
         )}
       </TableCell>
-      <TableCell>{format(new Date(a.assignedAt), "yyyy-MM-dd")}</TableCell>
-      <TableCell className="text-right">
+      <TableCell className="hidden sm:table-cell whitespace-nowrap">
+        {format(new Date(a.assignedAt), "yyyy-MM-dd")}
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-right">
         <Link href={`/evaluator/applications/${a.applicationId}`}>
           <Button
             size="sm"
