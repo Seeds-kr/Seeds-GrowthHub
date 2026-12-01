@@ -82,7 +82,6 @@ async function linkTargetExists(
   }
 }
 
-/** Presigned PUT target for a direct browser upload. */
 /**
  * 이미지 업로드 — 본문에 박히는 그림만 받는다.
  *

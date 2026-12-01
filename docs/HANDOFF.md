@@ -350,7 +350,7 @@ placeholder 기반 코드(`ADMIN_PLACEHOLDER_ITEMS`·`findPlaceholderItem`·`_pl
 작업 보드 드래그는 **네이티브 HTML5 DnD·신규 의존성 없음**이고, 상태 `Select`는
 키보드 경로로 남겨뒀다(네이티브 드래그는 키보드 접근 불가).
 등급이 갈리는 2개 화면(`/mentor/projects/:id`·`/admin/meetings/:id`)은 `MIXED_TIER_SCREENS` 참조.
-`/evaluator/*`는 §6.2가 분류하지 않아 **B로 정했다** — 근거는 design/05 §6.2 표. 브라우저 검증만 남았다(§6).
+`/evaluator/*`는 §6.2가 분류하지 않아 **B로 정했다** — 근거는 design/05 §6.2 표. **2026-12-01 브라우저로 쟀다**(멘토 계정, 375·768px): 상세는 그대로 통과, 목록은 페이지 넘침은 없었지만 표가 짓눌려 "면접평가" 가 한 글자씩 쌓였다 → `sm` 미만에서 학교·배정일을 숨겨 고쳤다(`pages/evaluator/dashboard.tsx` 주석).
 
 ### 미결 항목
 
