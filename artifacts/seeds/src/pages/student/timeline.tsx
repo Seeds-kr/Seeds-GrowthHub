@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { api, ACTIVITY_SOURCE_LABEL, type ActivityRecord } from "@/lib/mvp3-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,15 @@ export default function StudentTimeline() {
               <span className="text-sm text-muted-foreground">{format(new Date(r.activityDate), "yyyy-MM-dd")}</span>
               <Badge variant="outline" className="">{ACTIVITY_SOURCE_LABEL[r.sourceType]}</Badge>
             </div>
-            <div className="font-medium">{r.title}</div>
+            {/* 링크는 서버가 정한다(api-server lib/activity.ts timelineLinks). 원본이
+                지워졌거나 특정할 수 없는 줄은 null 이라 글자만 남는다. */}
+            {r.link ? (
+              <Link href={r.link} className="block font-medium underline underline-offset-4 decoration-muted-foreground/40 hover:decoration-foreground" data-testid={`timeline-link-${r.id}`}>
+                {r.title}
+              </Link>
+            ) : (
+              <div className="font-medium">{r.title}</div>
+            )}
             {r.description && <div className="text-sm whitespace-pre-wrap">{r.description}</div>}
             {r.tags && r.tags.length > 0 && (
               <div className="flex flex-wrap gap-1">{r.tags.map((t) => <Badge key={t.id} variant="outline" className="">{t.name}</Badge>)}</div>

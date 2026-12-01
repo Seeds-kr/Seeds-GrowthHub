@@ -25,7 +25,7 @@ import {
 } from "@workspace/db";
 import { requireStudent } from "../lib/auth";
 import { HttpUrl } from "../lib/safe-url";
-import { recordActivity } from "../lib/activity";
+import { recordActivity, timelineLinks } from "../lib/activity";
 
 const router: IRouter = Router();
 
@@ -88,11 +88,13 @@ router.get("/student/timeline", requireStudent, async (req, res) => {
     arr.push({ id: t.tagId, name: t.name });
     tagMap.set(t.recordId, arr);
   }
+  const links = await timelineLinks(rows);
   res.json({
-    items: rows.map((r) => ({
+    items: rows.map((r, i) => ({
       id: r.id,
       sourceType: r.sourceType,
       sourceId: r.sourceId,
+      link: links[i],
       title: r.title,
       description: r.description,
       activityDate: r.activityDate.toISOString(),
@@ -613,7 +615,7 @@ router.post("/student/artifacts", requireStudent, async (req, res) => {
   // 타임라인 (설계 07). 학생이 만든 것이므로 기록 대상이다.
   void recordActivity({
     studentId: student.id,
-    sourceType: "project",
+    sourceType: "artifact",
     sourceId: row.id,
     title: `산출물 등록 — ${row.title}`,
     description: row.description,

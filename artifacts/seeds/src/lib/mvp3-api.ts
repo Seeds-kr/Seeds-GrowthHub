@@ -197,12 +197,15 @@ export type Announcement = {
 
 // ── MVP 4 ────────────────────────────────────────────────────────────────────
 
+// lib/db/src/schema/activity-records.ts 의 ACTIVITY_SOURCES 와 같아야 한다.
 export const ACTIVITY_SOURCES = [
-  "session", "assignment", "project", "feedback", "manual",
+  "session", "assignment", "project", "reflection", "team_meeting", "artifact",
+  "feedback", "manual",
 ] as const;
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
 export const ACTIVITY_SOURCE_LABEL: Record<ActivitySource, string> = {
   session: "모임", assignment: "과제", project: "프로젝트",
+  reflection: "회고", team_meeting: "팀 회의록", artifact: "산출물",
   feedback: "피드백", manual: "수동 기록",
 };
 
@@ -219,6 +222,8 @@ export type ActivityRecord = {
   programId: number | null;
   sourceType: ActivitySource;
   sourceId: number | null;
+  /** 학생 타임라인(/student/timeline)만 싣는다. 갈 곳이 없으면 null. */
+  link?: string | null;
   title: string;
   description: string | null;
   activityDate: string;

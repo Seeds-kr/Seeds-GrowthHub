@@ -442,7 +442,7 @@ router.post("/student/team-meetings", requireStudent, async (req, res) => {
   // 내 기록이 된다.
   void recordActivity({
     studentId,
-    sourceType: "project",
+    sourceType: "team_meeting",
     sourceId: row.id,
     title: `팀 회의록 — ${row.title}`,
     activityDate: row.metAt,

@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   db,
   activityRecordsTable,
   studentCohortsTable,
+  teamMeetingsTable,
   type ActivitySource,
 } from "@workspace/db";
 import { logger } from "./logger";
@@ -94,4 +95,58 @@ export async function recordActivity(input: RecordInput): Promise<void> {
       "activity record failed (본래 동작에는 영향 없음)",
     );
   }
+}
+
+/**
+ * 타임라인 줄마다 학생이 눌러 갈 화면 주소. 갈 곳이 없으면 null.
+ *
+ * 화면이 아니라 서버가 만든다 — 팀 회의록은 그 회의록이 어느 프로젝트(또는
+ * 스터디) 것인지 알아야 하는데, 그건 회의록 표에 있다. 주소만 줄 뿐 권한은
+ * 판단하지 않는다. 도착한 화면이 원래 하던 대로 막는다(지금은 팀을 나갔으면 404).
+ *
+ * - 회고·산출물은 목록 화면으로 보낸다. 상세 화면이 따로 없다.
+ * - 모임은 모임 목록으로. 모임 상세가 학생 쪽엔 없다.
+ * - 원본 회의록이 지워졌으면 null. 2026-12-01 운영 DB 의 회의록 기록 123줄 중
+ *   121줄이 그랬다(검증 주행이 만들고 지운 것) — 죽은 링크를 그리지 않는다.
+ * - 운영진 수동 기록·`project`·`feedback` 은 원본을 특정할 수 없으므로 null.
+ */
+export async function timelineLinks(
+  rows: { sourceType: string; sourceId: number | null }[],
+): Promise<(string | null)[]> {
+  const meetingIds = rows
+    .filter((r) => r.sourceType === "team_meeting" && r.sourceId != null)
+    .map((r) => r.sourceId as number);
+  const owners = new Map<number, { ownerType: string; ownerId: number }>();
+  if (meetingIds.length) {
+    const found = await db
+      .select({
+        id: teamMeetingsTable.id,
+        ownerType: teamMeetingsTable.ownerType,
+        ownerId: teamMeetingsTable.ownerId,
+      })
+      .from(teamMeetingsTable)
+      .where(inArray(teamMeetingsTable.id, [...new Set(meetingIds)]));
+    for (const m of found) owners.set(m.id, m);
+  }
+  return rows.map((r) => {
+    switch (r.sourceType) {
+      case "assignment":
+        return r.sourceId != null ? `/student/assignments/${r.sourceId}` : null;
+      case "session":
+        return "/student/sessions";
+      case "reflection":
+        return "/student/reflections";
+      case "artifact":
+        return "/student/artifacts";
+      case "team_meeting": {
+        const m = r.sourceId != null ? owners.get(r.sourceId) : undefined;
+        if (!m) return null;
+        return m.ownerType === "study"
+          ? `/student/studies/${m.ownerId}`
+          : `/student/projects/${m.ownerId}`;
+      }
+      default:
+        return null;
+    }
+  });
 }

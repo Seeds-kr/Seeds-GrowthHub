@@ -36,6 +36,13 @@
       "when": 1786630593232,
       "tag": "0004_sleepy_grandmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796118517857,
+      "tag": "0005_split_activity_source_types",
+      "breakpoints": true
     }
   ]
 }
