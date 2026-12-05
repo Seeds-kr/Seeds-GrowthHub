@@ -61,6 +61,14 @@ const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 const fmt = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
 
+function periodLabel(r: Pick<Recruitment, "opensAt" | "closesAt">) {
+  const o = fmt(r.opensAt), c = fmt(r.closesAt);
+  if (o && c) return `${o} ~ ${c}`;
+  if (c) return `${c} 마감`;
+  if (o) return `${o}부터 마감할 때까지`;
+  return "기간 없음(열어 둔 동안)";
+}
+
 const EMPTY = { title: "", kind: "regular" as Recruitment["kind"], cohortId: "none", descriptionMd: "", opensAt: "", closesAt: "" };
 
 export default function AdminRecruitments() {
@@ -161,7 +169,7 @@ export default function AdminRecruitments() {
                       <p className="text-sm text-muted-foreground">
                         {KIND_LABEL[r.kind]}
                         {" · "}
-                        {r.opensAt || r.closesAt ? `${fmt(r.opensAt) ?? "바로"} ~ ${fmt(r.closesAt) ?? "마감할 때까지"}` : "기간 없음(열어 둔 동안)"}
+                        {periodLabel(r)}
                         {" · "}
                         {r.cohortName ? `합격자 → ${r.cohortName}` : "대상 기수 없음"}
                       </p>
