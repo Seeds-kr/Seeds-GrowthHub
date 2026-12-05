@@ -135,7 +135,7 @@ export default function AdminInterviewsPage() {
           면접 기록이 없습니다. 지원서 상세에서 일정을 잡으면 여기에 모입니다.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border bg-card">
+        <div className="relative overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left">
               <tr>

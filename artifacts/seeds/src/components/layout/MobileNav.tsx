@@ -28,6 +28,7 @@ export type MobileNavItem = { href: string; label: string };
 const BP = {
   md: { trigger: "md:hidden", panel: "md:hidden" },
   lg: { trigger: "lg:hidden", panel: "lg:hidden" },
+  xl: { trigger: "xl:hidden", panel: "xl:hidden" },
 } as const;
 
 export function MobileNav({

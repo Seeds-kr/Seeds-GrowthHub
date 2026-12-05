@@ -302,7 +302,7 @@ export default function AdminMediaPage() {
           링크가 없습니다. 운영 자료(Drive·Notion·Discord)나 참고 문서를 등록해 보세요.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border bg-card">
+        <div className="relative overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left">
               <tr>

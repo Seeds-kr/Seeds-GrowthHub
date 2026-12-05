@@ -82,7 +82,10 @@ export function StudentLayout({ children }: { children: ReactNode }) {
             <Link href="/student" className="flex items-center gap-2 font-serif text-lg font-bold text-primary"><BrandMark size={24} />Seeds 학생</Link>
             {/* lg 기준이다. 13개를 768px에 한 줄로 넣으면 눌러지지 않을 만큼
                 좁아져서, 그 구간은 MobileNav가 맡는다. */}
-            <nav className="hidden lg:flex items-center gap-6">
+            {/* 메뉴 11개가 한 줄에 들어가는 건 1280px 부터다. 1024px 에서 lg 로 펼치면
+                예전엔 낱자로 쪼개졌고(overflow-wrap: anywhere), 그걸 고치자 46px 넘쳤다
+                (2026-12-05 실측). 그 아래는 햄버거 메뉴를 쓴다. */}
+            <nav className="hidden xl:flex items-center gap-6">
               {STUDENT_NAV.map((item) => {
                 const on = isActive(location, item.href);
                 return (
@@ -128,7 +131,7 @@ export function StudentLayout({ children }: { children: ReactNode }) {
             <MobileNav
               items={STUDENT_NAV}
               title="Seeds 학생"
-              breakpoint="lg"
+              breakpoint="xl"
               footer={
                 <div className="space-y-2">
                   <p className="px-3 text-xs text-muted-foreground break-all">{me.email}</p>

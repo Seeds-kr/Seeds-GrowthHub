@@ -92,7 +92,7 @@ export default function StudentProjectDetail() {
           </CardContent>
         </Card>
       </div>
-      <div className="mt-4 grid gap-4">
+      <div className="mt-4 grid grid-cols-1 gap-4">
         <TeamMeetings viewer="student" ownerType="project" ownerId={id} />
         <TeamLinks viewer="student" ownerType="project" ownerId={id} />
       </div>
