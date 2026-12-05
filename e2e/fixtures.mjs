@@ -91,3 +91,15 @@ if (!teamB) teamB = await ok("POST", "/admin/projects", { cohortId: cohort.id, p
 await ok("POST", `/admin/projects/${teamA.id}/members`, { studentId: student.id, role: "팀원" }, [200, 201, 409]);
 await ok("POST", `/admin/projects/${teamA.id}/mentors`, { mentorUserId: mentor.id, roleLabel: "기술 멘토" }, [200, 201, 409]);
 log(`팀 A #${teamA.id}(학생+멘토) · 팀 B #${teamB.id}(멘토 없음)`);
+
+// 운영 태스크 하나 — run.mjs 의 끌어 옮기기 검사가 카드 하나를 필요로 한다.
+const tasks = await ok("GET", "/admin/ops-tasks");
+const taskItems = Array.isArray(tasks) ? tasks : tasks.items ?? [];
+if (!taskItems.some((t) => t.title === "검증 작업")) await ok("POST", "/admin/ops-tasks", { title: "검증 작업" });
+
+// 학생 공개 프로필 — 학생이 "내 프로필" 을 처음 열 때 만들어진다(GET /student/profile).
+// 실제 학생은 사진을 올리기 전에 반드시 그 화면을 열므로, 같은 길로 만든다(S9).
+cookie = "";
+await ok("POST", "/admin/login", STUDENT);
+await ok("GET", "/student/profile");
+log("운영 태스크 1 · 학생 프로필");
