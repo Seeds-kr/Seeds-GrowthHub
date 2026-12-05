@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import { page } from "@/lib/lazy-page";
+import { PageLoadBoundary } from "@/components/PageLoadBoundary";
 import NotFound from "@/pages/not-found";
 const StudentLayout = page(() => import("@/components/layout/StudentLayout").then((m) => ({ default: m.StudentLayout })));
 const MentorLayout = page(() => import("@/components/layout/MentorLayout").then((m) => ({ default: m.MentorLayout })));
@@ -156,9 +157,13 @@ function Router() {
   // 셸을 Switch 밖에 둔 이유(사이드바 상태 유지)가 깨진다. 바깥은 셸(레이아웃) 조각을
   // 처음 받을 때만 쓰인다. 셸 컴포넌트는 모듈 수준 상수라 한 번 받은 뒤에는 같은 표면
   // 안에서 다시 마운트되지 않는다.
+  // 경계(PageLoadBoundary)도 같은 두 자리에 둔다. 조각을 끝내 못 받으면 빈 화면
+  // 대신 안내가 뜨고, 안쪽 것은 셸을 남긴 채 내용 칸에만 뜬다.
   return (
+    <PageLoadBoundary resetKey={location}>
     <Suspense fallback={<PageLoading />}>
     <Shell>
+    <PageLoadBoundary resetKey={location}>
     <Suspense fallback={<PageLoading />}>
     <Switch>
       <Route path="/" component={Home} />
@@ -251,8 +256,10 @@ function Router() {
       <Route component={NotFound} />
     </Switch>
     </Suspense>
+    </PageLoadBoundary>
     </Shell>
     </Suspense>
+    </PageLoadBoundary>
   );
 }
 
