@@ -353,15 +353,49 @@ console.log("\n── 운영진 ────────────────
     return `보드 컬럼 ${cols}개 (드래그 자체는 run.mjs 가 검증)`;
   });
 
-  await story("O7", "멘토 프로필을 만들고 계정을 연결한다", async () => {
+  await story("O7", "사람 화면에서 멘토를 추가하고 공개 프로필을 고친다", async () => {
     need();
+    // 사용자·사람들 프로필·역할 & 권한·평가 담당자를 '사람' 하나로 합쳤다(2026-12-05).
+    // 추가 → 로그인 링크 → 목록에서 눌러 패널 → 공개 프로필 저장까지 한 화면에서 끝나는지 본다.
     await p.goto(BASE + "/admin/people", { waitUntil: "networkidle" });
-    await p.waitForTimeout(1000);
-    const create = p.locator("button", { hasText: /\+ *새 항목/ }).first();
-    if (!(await create.count())) throw new Error("프로필 생성 진입점이 없음");
-    const acct = p.locator("button", { hasText: /계정/ });
-    const n = await acct.count();
-    return `프로필 생성 진입점 있음, 계정 관련 버튼 ${n}개`;
+    const add = p.getByTestId("button-add-person");
+    if (!(await add.count())) throw new Error("사람 추가 버튼이 없음");
+    await add.click();
+    const stamp = Date.now();
+    const name = `주행 멘토 ${stamp}`;
+    await p.locator("#add-name").fill(name);
+    const email = p.locator("#add-email");
+    if (!(await email.count())) throw new Error("계정 이메일 칸이 없음(시스템 권한 운영진인데)");
+    await email.fill(`story-mentor${stamp}@example.com`);
+    await p.getByTestId("button-add-person-save").click();
+    const link = p.getByTestId("activation-link");
+    await link.waitFor({ timeout: 10000 });
+    if (!(await link.inputValue()).includes("/activate/")) throw new Error("로그인 링크가 아님");
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(400);
+
+    await p.getByPlaceholder("이름·이메일·소속 검색").fill(name);
+    await p.waitForTimeout(400);
+    const row = p.locator('[data-testid^="person-row-u"]', { hasText: name });
+    if ((await row.count()) !== 1) throw new Error(`목록에서 계정 있는 한 줄로 안 보임(${await row.count()})`);
+    if (!(await row.innerText()).includes("멘토")) throw new Error("구분이 멘토가 아님");
+    await row.click();
+    const sheet = p.getByTestId("person-sheet");
+    await sheet.waitFor({ timeout: 5000 });
+    for (const t of ["계정", "공개 프로필", "평가"]) {
+      if (!(await sheet.getByRole("heading", { name: t }).count())) throw new Error(`패널에 '${t}' 이 없음`);
+    }
+    await sheet.locator("#pf-roleTitle").fill("주행 직함");
+    await sheet.getByTestId("button-save-profile").click();
+    await p.waitForTimeout(1200);
+    await p.reload({ waitUntil: "networkidle" });
+    await p.getByPlaceholder("이름·이메일·소속 검색").fill(name);
+    await p.waitForTimeout(400);
+    await p.locator('[data-testid^="person-row-u"]', { hasText: name }).click();
+    await p.getByTestId("person-sheet").waitFor({ timeout: 5000 });
+    if ((await p.locator("#pf-roleTitle").inputValue()) !== "주행 직함") throw new Error("새로고침 후 프로필 직함이 안 남음");
+    await p.keyboard.press("Escape");
+    return "추가 → 로그인 링크 → 목록(멘토) → 패널(계정·공개 프로필·평가) → 직함 저장·새로고침 유지";
   });
 
   await story("O9", "과제를 만들어 학생에게 낸다", async () => {

@@ -2,7 +2,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   FileText,
-  UserCheck,
   Users,
   GraduationCap,
   CalendarDays,
@@ -17,8 +16,6 @@ import {
   FileEdit,
   UserSquare2,
   CalendarCheck,
-  ShieldCheck,
-  UserCog,
   CheckSquare,
   FileStack,
   Mic,
@@ -132,9 +129,9 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     title: "Core · 코어",
     key: "core",
     items: [
-      { href: "/admin/users", label: "사용자", icon: UserCog },
-      { href: "/admin/people", label: "사람들 프로필", icon: UserSquare2 },
-      { href: "/admin/roles", label: "역할 & 권한", icon: ShieldCheck },
+      // 사용자·사람들 프로필·역할 & 권한·평가 담당자 네 화면을 하나로 합쳤다(2026-12-05).
+      // 한 사람의 계정·권한·공개 프로필·평가를 오가며 고쳐야 했다. 옛 주소는 여기로 넘긴다.
+      { href: "/admin/people", label: "사람", icon: UserSquare2 },
       { href: "/admin/cohorts", label: "기수", icon: Users },
       { href: "/admin/programs", label: "프로그램", icon: FolderKanban },
       // W8 — `/admin/members` 제거. IA v2 트리에 Members 항목이 있으나, §7.2 매핑표는
@@ -154,10 +151,6 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
       { href: "/admin/documents", label: "문서 & 템플릿", icon: FileStack },
       { href: "/admin/recruitments", label: "모집 공고", icon: UserPlus, requiredOpsRole: "recruiting" },
       { href: "/admin/applications", label: "지원서", icon: FileText, requiredOpsRole: "recruiting" },
-      // Read-wide on purpose: this page lists mentor ACCOUNTS, not applicants.
-      // Its mutations (create/update user) are gated on `system`, and the
-      // per-application assignment routes on `recruiting`.
-      { href: "/admin/evaluators", label: "평가 담당자", icon: UserCheck },
       { href: "/admin/interviews", label: "면접", icon: Mic, requiredOpsRole: "recruiting" },
       { href: "/admin/sessions", label: "행사 / 모임", icon: CalendarDays },
       // "출석"이 아니라 "출석 집계"다. 출석 입력은 모임 상세 안으로 들어갔고,

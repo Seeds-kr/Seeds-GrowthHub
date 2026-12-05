@@ -256,19 +256,10 @@ export default function AdminProjectDetail() {
                   배정할 수 있는 멘토 계정이 없습니다.
                 </p>
                 <p>
-                  멘토 <strong>프로필</strong>(<Link href="/admin/people" className="text-primary hover:underline">사람들 프로필</Link>)과
-                  로그인할 수 있는 <strong>계정</strong>은 별개입니다. 배정은 계정 기준이라 두 단계가 필요합니다.
+                  공개 프로필만 있고 로그인 계정이 없는 멘토는 배정할 수 없습니다.{" "}
+                  <Link href="/admin/people" className="text-primary hover:underline">사람</Link>에서 그 멘토를 눌러
+                  "계정 만들기" 를 하면 로그인 링크가 나오고, 그 뒤로 여기서 배정할 수 있습니다.
                 </p>
-                <ol className="mt-1.5 list-decimal space-y-0.5 pl-4">
-                  <li>
-                    <Link href="/admin/users" className="text-primary hover:underline">사용자</Link>에서
-                    역할 <code className="font-mono">mentor</code>로 계정을 만든다
-                  </li>
-                  <li>
-                    <Link href="/admin/people" className="text-primary hover:underline">사람들 프로필</Link>에서
-                    해당 멘토 프로필에 그 계정을 연결한다
-                  </li>
-                </ol>
               </div>
             ) : (
               <div className="flex gap-2">

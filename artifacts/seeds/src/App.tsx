@@ -1,4 +1,4 @@
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -25,7 +25,6 @@ const AdminDashboard = page(() => import("@/pages/admin/dashboard"));
 const AdminApplications = page(() => import("@/pages/admin/applications"));
 const AdminRecruitments = page(() => import("@/pages/admin/recruitments"));
 const AdminApplicationDetail = page(() => import("@/pages/admin/application-detail"));
-const AdminEvaluators = page(() => import("@/pages/admin/evaluators"));
 const AdminStudents = page(() => import("@/pages/admin/students"));
 const AdminStudentDetail = page(() => import("@/pages/admin/student-detail"));
 const AdminCohorts = page(() => import("@/pages/admin/cohorts"));
@@ -84,8 +83,6 @@ const AdminAuditLogs = page(() => import("@/pages/admin/audit-logs"));
 const AdminCommunications = page(() => import("@/pages/admin/communications"));
 const AdminStudies = page(() => import("@/pages/admin/studies"));
 const AdminTeamStatus = page(() => import("@/pages/admin/team-status"));
-const AdminUsers = page(() => import("@/pages/admin/users"));
-const AdminRoles = page(() => import("@/pages/admin/roles"));
 const AdminDocuments = page(() => import("@/pages/admin/documents"));
 const AdminDocumentDetail = page(() => import("@/pages/admin/document-detail"));
 const AdminMedia = page(() => import("@/pages/admin/media"));
@@ -187,7 +184,8 @@ function Router() {
       <Route path="/admin/recruitments" component={AdminRecruitments} />
       <Route path="/admin/applications" component={AdminApplications} />
       <Route path="/admin/applications/:id" component={AdminApplicationDetail} />
-      <Route path="/admin/evaluators" component={AdminEvaluators} />
+      {/* 사람 화면으로 합쳤다(2026-12-05). 옛 주소·즐겨찾기는 그리로 넘긴다. */}
+      <Route path="/admin/evaluators"><Redirect to="/admin/people" replace /></Route>
       <Route path="/admin/students" component={AdminStudents} />
       <Route path="/admin/students/:id" component={AdminStudentDetail} />
       <Route path="/admin/cohorts" component={AdminCohorts} />
@@ -218,8 +216,8 @@ function Router() {
       <Route path="/admin/communications" component={AdminCommunications} />
       <Route path="/admin/studies" component={AdminStudies} />
       <Route path="/admin/team-status" component={AdminTeamStatus} />
-      <Route path="/admin/users" component={AdminUsers} />
-      <Route path="/admin/roles" component={AdminRoles} />
+      <Route path="/admin/users"><Redirect to="/admin/people" replace /></Route>
+      <Route path="/admin/roles"><Redirect to="/admin/people" replace /></Route>
       <Route path="/admin/documents" component={AdminDocuments} />
       <Route path="/admin/documents/:id" component={AdminDocumentDetail} />
 
