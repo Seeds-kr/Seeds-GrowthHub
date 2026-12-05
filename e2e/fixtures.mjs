@@ -72,7 +72,12 @@ log(`모집 #${rec.id}(열림 · 합격자 → 검증 기수)`);
 const users = (await ok("GET", "/admin/users")).items ?? [];
 let mentor = users.find((u) => u.email === MENTOR.email);
 if (!mentor) {
-  mentor = await ok("POST", "/admin/users", { name: "검증 멘토", email: MENTOR.email, password: MENTOR.password, role: "mentor" });
+  // 실제 길대로: 사람 화면의 "사람 추가" 처럼 프로필을 만들고 거기서 계정을 만든다(멘토 '내 프로필' 이
+  // 프로필을 전제한다). 계정은 로그인 링크로 생기므로 검증용 비밀번호는 그 뒤에 넣는다.
+  const prof = await ok("POST", "/admin/people", { kind: "mentor", name: "검증 멘토", isPublic: false, tags: [], displayOrder: 0 });
+  const acct = await ok("POST", `/admin/people/${prof.id}/create-account`, { email: MENTOR.email, role: "mentor" });
+  await ok("PATCH", `/admin/users/${acct.userId}`, { password: MENTOR.password, isActive: true });
+  mentor = { id: acct.userId };
 }
 log(`멘토 #${mentor.id}`);
 
