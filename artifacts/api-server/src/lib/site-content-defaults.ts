@@ -28,15 +28,15 @@ const HOME_DEFAULT = {
     secondaryCtaLabel: "활동 보기",
     secondaryCtaHref: "/program",
   },
+  // 숫자는 손으로 쓰지 않는다. 운영 기간은 since 부터 오늘까지 세고, 프로젝트·회원은
+  // "0차"(이 시스템 이전, 2022-11-18 시작부터 쌓인 수) 에 이 시스템이 센 수를 더한다
+  // (GET /api/public/stats). 0차 값·시작일은 사이트 콘텐츠 > 홈에서 고친다.
   stats: {
     eyebrow: "BY THE NUMBERS",
     title: "숫자로 보는 Seeds",
-    items: [
-      { value: "3년+", label: "운영 기간" },
-      { value: "20+", label: "운영 프로젝트" },
-      { value: "96명", label: "멘토·운영진·회원" },
-      { value: "10개월", label: "프로젝트 주기" },
-    ],
+    since: "2022-11-18",
+    baseProjects: 40,
+    baseMembers: 103,
   },
   about: {
     eyebrow: "ABOUT SEEDS",
@@ -277,6 +277,34 @@ export async function bootstrapSiteContents(
         updatedAt: new Date(),
       })
       .where(eq(siteContentsTable.key, "page.home"));
+  }
+
+  // One-time stats migration (2026-12-05): 손으로 쓰던 stats.items("3년+"·"20+"·"96명"·
+  // "10개월") 를 since·0차 값으로 바꾼다. stats 한 칸만 바꾸고 나머지 운영진 편집은
+  // 그대로 둔다. since 가 이미 있으면 건드리지 않는다.
+  {
+    const [row] = await db
+      .select()
+      .from(siteContentsTable)
+      .where(eq(siteContentsTable.key, "page.home"))
+      .limit(1);
+    const v = row?.value as Record<string, any> | undefined;
+    if (v && v.stats && typeof v.stats === "object" && !("since" in v.stats)) {
+      await db
+        .update(siteContentsTable)
+        .set({
+          value: {
+            ...v,
+            stats: {
+              ...HOME_DEFAULT.stats,
+              eyebrow: v.stats.eyebrow ?? HOME_DEFAULT.stats.eyebrow,
+              title: v.stats.title ?? HOME_DEFAULT.stats.title,
+            },
+          },
+          updatedAt: new Date(),
+        })
+        .where(eq(siteContentsTable.key, "page.home"));
+    }
   }
 
   // Standard bootstrap: insert defaults if missing, refresh label.
