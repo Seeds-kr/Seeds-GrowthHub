@@ -54,6 +54,12 @@ router.post("/applications", async (req, res) => {
         expectation: data.expectation.trim(),
         privacyConsent: data.privacyConsent,
         recruitmentId,
+        referralSource: data.referralSource ?? null,
+        referralDetail: data.referralDetail?.trim() || null,
+        // 처음 접한 곳도 "접한 곳 전부" 에 들어 있게 한다 — 복수 응답을 따로 세도 빠지지 않게.
+        referralSources: [
+          ...new Set([...(data.referralSource ? [data.referralSource] : []), ...(data.referralSources ?? [])]),
+        ],
       })
       .returning({ id: applicationsTable.id });
     res.status(201).json({ id: row.id });

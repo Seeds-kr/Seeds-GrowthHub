@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
+import { REFERRAL_LABEL } from "@/lib/referral";
 
 /**
  * 모집 공고 (설계 08). 공고를 만들고 → 열고 → 지원서를 심사하고 → 마감한 뒤 합격자를
@@ -218,6 +219,8 @@ export default function AdminRecruitments() {
                     </p>
                   ) : null}
 
+                  {r.counts.total > 0 ? <FunnelToggle id={r.id} /> : null}
+
                   <div className="flex flex-wrap gap-3 text-sm">
                     <Link href={`/admin/applications?recruitmentId=${r.id}`} className="underline underline-offset-4">
                       지원서 보기
@@ -288,5 +291,69 @@ export default function AdminRecruitments() {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+type FunnelRow = { source: string; total: number; interviewed: number; accepted: number; converted: number; mentions: number };
+
+/**
+ * 유입 경로별 성과(홍보 계획 13-1). 지원서마다 "처음 알게 된 곳" 하나로 센다.
+ * "접한 곳" 은 복수 응답이라 겹친다 — 합계가 지원 수와 다르다.
+ */
+function FunnelToggle({ id }: { id: number }) {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({
+    queryKey: ["admin-recruitment-funnel", id],
+    queryFn: () => api<{ items: FunnelRow[]; totals: Omit<FunnelRow, "source" | "mentions"> }>(`/admin/recruitments/${id}/funnel`),
+    enabled: open,
+  });
+  const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
+  return (
+    <div>
+      <button type="button" className="text-sm font-medium underline underline-offset-4" onClick={() => setOpen((v) => !v)} aria-expanded={open} data-testid={`funnel-toggle-${id}`}>
+        {open ? "유입 경로별 성과 접기" : "유입 경로별 성과 보기"}
+      </button>
+      {open ? (
+        q.isLoading ? <Loader2 className="mt-3 animate-spin" /> : q.data ? (
+          <div className="relative mt-3 overflow-x-auto rounded-md border">
+            <table className="w-full text-sm" data-testid={`funnel-${id}`}>
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">처음 알게 된 곳</th>
+                  <th className="px-3 py-2 text-right font-medium">지원</th>
+                  <th className="px-3 py-2 text-right font-medium">면접 진출</th>
+                  <th className="px-3 py-2 text-right font-medium">최종 합격</th>
+                  <th className="px-3 py-2 text-right font-medium">학생 전환</th>
+                  <th className="px-3 py-2 text-right font-medium">합격률</th>
+                  <th className="px-3 py-2 text-right font-medium" title="복수 응답 — 겹쳐 센다">접한 사람</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {q.data.items.map((row) => (
+                  <tr key={row.source} className={`border-t ${row.total === 0 ? "text-muted-foreground" : ""}`}>
+                    <td className="px-3 py-1.5">{REFERRAL_LABEL[row.source] ?? row.source}</td>
+                    <td className="px-3 py-1.5 text-right">{row.total}</td>
+                    <td className="px-3 py-1.5 text-right">{row.interviewed}</td>
+                    <td className="px-3 py-1.5 text-right">{row.accepted}</td>
+                    <td className="px-3 py-1.5 text-right">{row.converted}</td>
+                    <td className="px-3 py-1.5 text-right">{pct(row.accepted, row.total)}</td>
+                    <td className="px-3 py-1.5 text-right">{row.mentions}</td>
+                  </tr>
+                ))}
+                <tr className="border-t font-semibold">
+                  <td className="px-3 py-1.5">합계</td>
+                  <td className="px-3 py-1.5 text-right">{q.data.totals.total}</td>
+                  <td className="px-3 py-1.5 text-right">{q.data.totals.interviewed}</td>
+                  <td className="px-3 py-1.5 text-right">{q.data.totals.accepted}</td>
+                  <td className="px-3 py-1.5 text-right">{q.data.totals.converted}</td>
+                  <td className="px-3 py-1.5 text-right">{pct(q.data.totals.accepted, q.data.totals.total)}</td>
+                  <td className="px-3 py-1.5 text-right">—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : null
+      ) : null}
+    </div>
   );
 }

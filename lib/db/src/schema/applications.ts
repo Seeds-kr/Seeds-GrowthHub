@@ -20,6 +20,23 @@ export const APPLICATION_STATUSES = [
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
+/** 지원서 유입 경로 선택지. 순서가 곧 화면 순서다. 표시 이름은 화면(lib/referral.ts)에 있다. */
+export const REFERRAL_SOURCES = [
+  "campus_platform",   // 대학생 대외활동 플랫폼
+  "it_community",      // IT 특화 커뮤니티
+  "club_curation",     // IT 동아리 정보 큐레이션
+  "everytime",         // 에브리타임
+  "student_council",   // 단과대·학과 학생회 공지
+  "university_office", // 대학 유관 기관 공지
+  "instagram",
+  "linkedin",
+  "kakao_discord",     // 카카오톡 및 디스코드
+  "referral",          // 기존 회원 및 지인 추천
+  "other_club",        // 타 동아리
+  "other",
+] as const;
+export type ReferralSource = (typeof REFERRAL_SOURCES)[number];
+
 // MVP2 lifecycle status (richer pipeline tracking).
 export const APPLICATION_LIFECYCLE_STATUSES = [
   "submitted",
@@ -75,6 +92,11 @@ export const applicationsTable = pgTable("applications", {
     .default("pending")
     .$type<FinalDecision>(),
   adminNote: text("admin_note"),
+  // 유입 경로(설계 08 §6) — "처음 어디서 알게 됐나"(하나)·세부(직접 입력)·접한 곳 전부(복수).
+  // 채널별 지원·면접·합격·전환 수를 세는 원자료다. 이 칸 이전 지원서는 비어 있다.
+  referralSource: text("referral_source").$type<ReferralSource>(),
+  referralDetail: text("referral_detail"),
+  referralSources: text("referral_sources").array().notNull().default([]).$type<ReferralSource[]>(),
   // 어느 모집 공고에 낸 지원서인가(설계 08). 공고 이전 지원서는 비어 있다.
   recruitmentId: integer("recruitment_id").references(() => recruitmentsTable.id, {
     onDelete: "restrict",

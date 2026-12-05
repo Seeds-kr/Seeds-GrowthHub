@@ -149,6 +149,12 @@ console.log("\n── 지원자 (비로그인) ───────────
         if (v) { await sel.selectOption(v); break; }
       }
     }
+    // 유입 경로(설계 08 §6)는 Radix Select 라 위 select 루프에 안 걸린다. 지원 화면에선 필수다.
+    const ref = p.getByTestId("select-referral-source");
+    if (await ref.count()) {
+      await ref.click();
+      await p.getByRole("option", { name: /에브리타임/ }).first().click();
+    }
     // shadcn/Radix 체크박스는 진짜 input 이 aria-hidden 이고 클릭 대상은
     // role="checkbox" 버튼이다. input 을 직접 누르면 타임아웃 난다.
     for (const cb of await p.getByRole("checkbox").all()) {
@@ -454,11 +460,18 @@ console.log("\n── 운영진 ────────────────
       name: "주행 공고 지원", email: `story-rec${Date.now()}@example.com`, phone: "010-0000-0000", school: "주행학교",
       grade: "2학년", birthYear: 2006, interestArea: "웹", motivation: "주행", experience: "주행",
       problemAwareness: "주행", expectation: "주행", privacyConsent: true, recruitmentId: id,
+      referralSource: "everytime", referralDetail: "주행대 에브리타임", referralSources: ["instagram"],
     };
     const applied = await api("/applications", { method: "POST", data: form });
     if (applied.status !== 201) throw new Error(`열린 공고에 지원 ${applied.status}`);
     const listed = await api(`/admin/applications?recruitmentId=${id}`);
     if (listed.j?.total !== 1) throw new Error(`공고별 지원서 ${listed.j?.total}건 (1 이어야)`);
+    // 유입 경로별 성과: 처음 알게 된 곳으로 1건, 접한 곳은 처음 + 복수 응답 둘 다
+    const funnel = (await api(`/admin/recruitments/${id}/funnel`)).j;
+    const row = (k) => funnel?.items?.find((r) => r.source === k);
+    if (row("everytime")?.total !== 1 || row("everytime")?.mentions !== 1 || row("instagram")?.mentions !== 1 || row("instagram")?.total !== 0) {
+      throw new Error(`유입 경로 집계가 어긋남: ${JSON.stringify(funnel?.items?.filter((r) => r.total || r.mentions))}`);
+    }
 
     if ((await api(`/admin/recruitments/${id}`, { method: "PATCH", data: { status: "closed" } })).status !== 200) throw new Error("마감 실패");
     if (await isOpen()) throw new Error("마감했는데 공개 목록에 보임");
@@ -471,7 +484,7 @@ console.log("\n── 운영진 ────────────────
     const card = p.locator(`[data-testid="recruitment-${id}"]`);
     if (!(await card.count())) throw new Error("모집 공고 화면에 카드가 없음");
     if (!(await card.innerText()).includes("마감")) throw new Error("카드에 마감 표시가 없음");
-    return "준비→열림(공개·지원 201·공고별 1건)→마감(공개 빠짐·지원 409·삭제 409)·화면 카드";
+    return "준비→열림(공개·지원 201·공고별 1건·유입 경로 집계)→마감(공개 빠짐·지원 409·삭제 409)·화면 카드";
   });
 
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {

@@ -10,6 +10,7 @@
  */
 import type { ApplicationLifecycleStatus } from "./applicationLifecycleStatus";
 import type { FinalDecision } from "./finalDecision";
+import type { ReferralSource } from "./referralSource";
 
 export interface Application {
   id: number;
@@ -29,6 +30,9 @@ export interface Application {
   finalDecision: FinalDecision;
   adminNote: string | null;
   recruitmentId?: number | null;
+  referralSource?: ReferralSource | null;
+  referralDetail?: string | null;
+  referralSources?: ReferralSource[];
   submittedAt: Date;
   updatedAt: Date;
 }

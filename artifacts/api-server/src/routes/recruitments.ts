@@ -7,7 +7,9 @@ import {
   applicationsTable,
   studentsTable,
   cohortsTable,
+  interviewsTable,
   isAccepting,
+  REFERRAL_SOURCES,
   RECRUITMENT_KINDS,
   RECRUITMENT_STATUSES,
   type Recruitment,
@@ -80,6 +82,56 @@ router.get("/admin/recruitments", requireRecruiting, async (_req, res) => {
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     })),
+  });
+});
+
+/**
+ * 유입 경로별 성과(설계 08 §6, 홍보 계획 13-1). 지원서 한 장을 "처음 알게 된 곳" 하나로 센다.
+ *   지원 · 면접 진출(면접 기록이 있거나 단계가 면접 이후) · 최종 합격 · 학생 전환
+ * "접한 곳 전부"(복수 응답)는 겹치므로 따로 센다(mentions) — 합계가 지원 수와 같지 않다.
+ */
+router.get("/admin/recruitments/:id/funnel", requireRecruiting, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) { res.status(404).json({ error: "Not found" }); return; }
+  const [rec] = await db.select({ id: recruitmentsTable.id }).from(recruitmentsTable).where(eq(recruitmentsTable.id, id)).limit(1);
+  if (!rec) { res.status(404).json({ error: "Not found" }); return; }
+  const rows = await db
+    .select({
+      source: applicationsTable.referralSource,
+      total: sql<number>`count(*)::int`,
+      interviewed: sql<number>`count(*) filter (where ${applicationsTable.applicationStatus} in ('interview','interview_scheduled','interview_completed') or exists (select 1 from ${interviewsTable} i where i.application_id = ${applicationsTable.id}))::int`,
+      accepted: sql<number>`count(*) filter (where ${applicationsTable.finalDecision} = 'accepted')::int`,
+      converted: sql<number>`count(*) filter (where exists (select 1 from ${studentsTable} s where s.application_id = ${applicationsTable.id}))::int`,
+    })
+    .from(applicationsTable)
+    .where(eq(applicationsTable.recruitmentId, id))
+    .groupBy(applicationsTable.referralSource);
+  const mentionRows = await db.execute(sql`
+    select src, count(*)::int as n
+    from ${applicationsTable}, unnest(${applicationsTable.referralSources}) as src
+    where ${applicationsTable.recruitmentId} = ${id}
+    group by src`);
+  const mentions = new Map((mentionRows.rows as { src: string; n: number }[]).map((r) => [r.src, r.n]));
+  const bySource = new Map(rows.map((r) => [r.source ?? "unknown", r]));
+  const zero = { total: 0, interviewed: 0, accepted: 0, converted: 0 };
+  const items = [...REFERRAL_SOURCES, "unknown" as const]
+    .map((source) => {
+      const r = bySource.get(source);
+      return {
+        source,
+        total: r?.total ?? zero.total,
+        interviewed: r?.interviewed ?? zero.interviewed,
+        accepted: r?.accepted ?? zero.accepted,
+        converted: r?.converted ?? zero.converted,
+        mentions: mentions.get(source) ?? 0,
+      };
+    })
+    // 응답 없음(unknown)은 실제로 있을 때만 보인다.
+    .filter((r) => r.source !== "unknown" || r.total > 0);
+  const sum = (k: "total" | "interviewed" | "accepted" | "converted") => items.reduce((a, r) => a + r[k], 0);
+  res.json({
+    items,
+    totals: { total: sum("total"), interviewed: sum("interviewed"), accepted: sum("accepted"), converted: sum("converted") },
   });
 });
 

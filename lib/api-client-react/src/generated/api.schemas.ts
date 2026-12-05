@@ -116,6 +116,27 @@ export const Recommendation = {
   strong_reject: "strong_reject",
 } as const;
 
+/**
+ * 지원서 유입 경로(설계 08 §6)
+ */
+export type ReferralSource =
+  (typeof ReferralSource)[keyof typeof ReferralSource];
+
+export const ReferralSource = {
+  campus_platform: "campus_platform",
+  it_community: "it_community",
+  club_curation: "club_curation",
+  everytime: "everytime",
+  student_council: "student_council",
+  university_office: "university_office",
+  instagram: "instagram",
+  linkedin: "linkedin",
+  kakao_discord: "kakao_discord",
+  referral: "referral",
+  other_club: "other_club",
+  other: "other",
+} as const;
+
 export interface CreateApplicationBody {
   /**
    * @minLength 1
@@ -172,6 +193,11 @@ export interface CreateApplicationBody {
   privacyConsent: boolean;
   /** 지원하는 모집 공고. 지금 받는 공고가 하나뿐이면 생략할 수 있다(설계 08). */
   recruitmentId?: number;
+  referralSource?: ReferralSource;
+  /** @maxLength 200 */
+  referralDetail?: string;
+  /** @maxItems 12 */
+  referralSources?: ReferralSource[];
 }
 
 export interface CreateApplicationResponse {
@@ -196,6 +222,9 @@ export interface Application {
   finalDecision: FinalDecision;
   adminNote: string | null;
   recruitmentId?: number | null;
+  referralSource?: ReferralSource | null;
+  referralDetail?: string | null;
+  referralSources?: ReferralSource[];
   submittedAt: string;
   updatedAt: string;
 }

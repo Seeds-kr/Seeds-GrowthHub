@@ -43,6 +43,10 @@ export const createApplicationBodyProblemAwarenessMax = 5000;
 
 export const createApplicationBodyExpectationMax = 5000;
 
+export const createApplicationBodyReferralDetailMax = 200;
+
+export const createApplicationBodyReferralSourcesMax = 12;
+
 export const CreateApplicationBody = zod.object({
   name: zod.string().min(1).max(createApplicationBodyNameMax),
   email: zod.string().email().max(createApplicationBodyEmailMax),
@@ -68,6 +72,48 @@ export const CreateApplicationBody = zod.object({
     .describe(
       "지원하는 모집 공고. 지금 받는 공고가 하나뿐이면 생략할 수 있다(설계 08).",
     ),
+  referralSource: zod
+    .enum([
+      "campus_platform",
+      "it_community",
+      "club_curation",
+      "everytime",
+      "student_council",
+      "university_office",
+      "instagram",
+      "linkedin",
+      "kakao_discord",
+      "referral",
+      "other_club",
+      "other",
+    ])
+    .optional()
+    .describe("지원서 유입 경로(설계 08 §6)"),
+  referralDetail: zod
+    .string()
+    .max(createApplicationBodyReferralDetailMax)
+    .optional(),
+  referralSources: zod
+    .array(
+      zod
+        .enum([
+          "campus_platform",
+          "it_community",
+          "club_curation",
+          "everytime",
+          "student_council",
+          "university_office",
+          "instagram",
+          "linkedin",
+          "kakao_discord",
+          "referral",
+          "other_club",
+          "other",
+        ])
+        .describe("지원서 유입 경로(설계 08 §6)"),
+    )
+    .max(createApplicationBodyReferralSourcesMax)
+    .optional(),
 });
 
 /**
@@ -373,6 +419,44 @@ export const GetApplicationResponse = zod
     ]),
     adminNote: zod.string().nullable(),
     recruitmentId: zod.number().nullish(),
+    referralSource: zod
+      .enum([
+        "campus_platform",
+        "it_community",
+        "club_curation",
+        "everytime",
+        "student_council",
+        "university_office",
+        "instagram",
+        "linkedin",
+        "kakao_discord",
+        "referral",
+        "other_club",
+        "other",
+      ])
+      .describe("지원서 유입 경로(설계 08 §6)")
+      .nullish(),
+    referralDetail: zod.string().nullish(),
+    referralSources: zod
+      .array(
+        zod
+          .enum([
+            "campus_platform",
+            "it_community",
+            "club_curation",
+            "everytime",
+            "student_council",
+            "university_office",
+            "instagram",
+            "linkedin",
+            "kakao_discord",
+            "referral",
+            "other_club",
+            "other",
+          ])
+          .describe("지원서 유입 경로(설계 08 §6)"),
+      )
+      .optional(),
     submittedAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
   })
@@ -522,6 +606,44 @@ export const UpdateApplicationResponse = zod.object({
   ]),
   adminNote: zod.string().nullable(),
   recruitmentId: zod.number().nullish(),
+  referralSource: zod
+    .enum([
+      "campus_platform",
+      "it_community",
+      "club_curation",
+      "everytime",
+      "student_council",
+      "university_office",
+      "instagram",
+      "linkedin",
+      "kakao_discord",
+      "referral",
+      "other_club",
+      "other",
+    ])
+    .describe("지원서 유입 경로(설계 08 §6)")
+    .nullish(),
+  referralDetail: zod.string().nullish(),
+  referralSources: zod
+    .array(
+      zod
+        .enum([
+          "campus_platform",
+          "it_community",
+          "club_curation",
+          "everytime",
+          "student_council",
+          "university_office",
+          "instagram",
+          "linkedin",
+          "kakao_discord",
+          "referral",
+          "other_club",
+          "other",
+        ])
+        .describe("지원서 유입 경로(설계 08 §6)"),
+    )
+    .optional(),
   submittedAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -779,6 +901,44 @@ export const SetFinalDecisionResponse = zod.object({
   ]),
   adminNote: zod.string().nullable(),
   recruitmentId: zod.number().nullish(),
+  referralSource: zod
+    .enum([
+      "campus_platform",
+      "it_community",
+      "club_curation",
+      "everytime",
+      "student_council",
+      "university_office",
+      "instagram",
+      "linkedin",
+      "kakao_discord",
+      "referral",
+      "other_club",
+      "other",
+    ])
+    .describe("지원서 유입 경로(설계 08 §6)")
+    .nullish(),
+  referralDetail: zod.string().nullish(),
+  referralSources: zod
+    .array(
+      zod
+        .enum([
+          "campus_platform",
+          "it_community",
+          "club_curation",
+          "everytime",
+          "student_council",
+          "university_office",
+          "instagram",
+          "linkedin",
+          "kakao_discord",
+          "referral",
+          "other_club",
+          "other",
+        ])
+        .describe("지원서 유입 경로(설계 08 §6)"),
+    )
+    .optional(),
   submittedAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -843,6 +1003,44 @@ export const GetEvaluatorApplicationResponse = zod.object({
     ]),
     adminNote: zod.string().nullable(),
     recruitmentId: zod.number().nullish(),
+    referralSource: zod
+      .enum([
+        "campus_platform",
+        "it_community",
+        "club_curation",
+        "everytime",
+        "student_council",
+        "university_office",
+        "instagram",
+        "linkedin",
+        "kakao_discord",
+        "referral",
+        "other_club",
+        "other",
+      ])
+      .describe("지원서 유입 경로(설계 08 §6)")
+      .nullish(),
+    referralDetail: zod.string().nullish(),
+    referralSources: zod
+      .array(
+        zod
+          .enum([
+            "campus_platform",
+            "it_community",
+            "club_curation",
+            "everytime",
+            "student_council",
+            "university_office",
+            "instagram",
+            "linkedin",
+            "kakao_discord",
+            "referral",
+            "other_club",
+            "other",
+          ])
+          .describe("지원서 유입 경로(설계 08 §6)"),
+      )
+      .optional(),
     submittedAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
   }),
