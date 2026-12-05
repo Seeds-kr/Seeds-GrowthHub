@@ -2,93 +2,96 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Suspense } from "react";
+import { Loader2 } from "lucide-react";
+import { page } from "@/lib/lazy-page";
 import NotFound from "@/pages/not-found";
+const StudentLayout = page(() => import("@/components/layout/StudentLayout").then((m) => ({ default: m.StudentLayout })));
+const MentorLayout = page(() => import("@/components/layout/MentorLayout").then((m) => ({ default: m.MentorLayout })));
+const EvaluatorLayout = page(() => import("@/components/layout/EvaluatorLayout").then((m) => ({ default: m.EvaluatorLayout })));
+const AdminLayout = page(() => import("@/components/layout/AdminLayout").then((m) => ({ default: m.AdminLayout })));
 
-import Home from "@/pages/home";
-import About from "@/pages/about";
-import Program from "@/pages/program";
-import Faq from "@/pages/faq";
-import Recruit from "@/pages/recruit";
-import Apply from "@/pages/apply";
-import ApplySuccess from "@/pages/apply-success";
+const Home = page(() => import("@/pages/home"));
+const About = page(() => import("@/pages/about"));
+const Program = page(() => import("@/pages/program"));
+const Faq = page(() => import("@/pages/faq"));
+const Recruit = page(() => import("@/pages/recruit"));
+const Apply = page(() => import("@/pages/apply"));
+const ApplySuccess = page(() => import("@/pages/apply-success"));
 
-import AdminLogin from "@/pages/admin/login";
-import AdminDashboard from "@/pages/admin/dashboard";
-import AdminApplications from "@/pages/admin/applications";
-import AdminApplicationDetail from "@/pages/admin/application-detail";
-import AdminEvaluators from "@/pages/admin/evaluators";
-import AdminStudents from "@/pages/admin/students";
-import { StudentLayout } from "@/components/layout/StudentLayout";
-import { MentorLayout } from "@/components/layout/MentorLayout";
-import { EvaluatorLayout } from "@/components/layout/EvaluatorLayout";
-import { AdminLayout } from "@/components/layout/AdminLayout";
-import AdminStudentDetail from "@/pages/admin/student-detail";
-import AdminCohorts from "@/pages/admin/cohorts";
-import AdminPrograms from "@/pages/admin/programs";
-import AdminSessions from "@/pages/admin/sessions";
-import AdminSessionAttendance from "@/pages/admin/session-attendance";
-import AdminAssignments from "@/pages/admin/assignments";
-import AdminAssignmentDetail from "@/pages/admin/assignment-detail";
-import AdminAnnouncements from "@/pages/admin/announcements";
-import AdminActivityRecords from "@/pages/admin/activity-records";
-import AdminProjects from "@/pages/admin/projects";
-import AdminProjectDetail from "@/pages/admin/project-detail";
-import AdminArtifacts from "@/pages/admin/artifacts";
-import AdminFeedback from "@/pages/admin/feedback";
-import AdminTags from "@/pages/admin/tags";
-import AdminStudentTimeline from "@/pages/admin/student-timeline";
-import AdminStudentReport from "@/pages/admin/student-report";
-import AdminCohortSummary from "@/pages/admin/cohort-summary";
-import AdminSiteContent from "@/pages/admin/site-content";
+const AdminLogin = page(() => import("@/pages/admin/login"));
+const AdminDashboard = page(() => import("@/pages/admin/dashboard"));
+const AdminApplications = page(() => import("@/pages/admin/applications"));
+const AdminApplicationDetail = page(() => import("@/pages/admin/application-detail"));
+const AdminEvaluators = page(() => import("@/pages/admin/evaluators"));
+const AdminStudents = page(() => import("@/pages/admin/students"));
+const AdminStudentDetail = page(() => import("@/pages/admin/student-detail"));
+const AdminCohorts = page(() => import("@/pages/admin/cohorts"));
+const AdminPrograms = page(() => import("@/pages/admin/programs"));
+const AdminSessions = page(() => import("@/pages/admin/sessions"));
+const AdminSessionAttendance = page(() => import("@/pages/admin/session-attendance"));
+const AdminAssignments = page(() => import("@/pages/admin/assignments"));
+const AdminAssignmentDetail = page(() => import("@/pages/admin/assignment-detail"));
+const AdminAnnouncements = page(() => import("@/pages/admin/announcements"));
+const AdminActivityRecords = page(() => import("@/pages/admin/activity-records"));
+const AdminProjects = page(() => import("@/pages/admin/projects"));
+const AdminProjectDetail = page(() => import("@/pages/admin/project-detail"));
+const AdminArtifacts = page(() => import("@/pages/admin/artifacts"));
+const AdminFeedback = page(() => import("@/pages/admin/feedback"));
+const AdminTags = page(() => import("@/pages/admin/tags"));
+const AdminStudentTimeline = page(() => import("@/pages/admin/student-timeline"));
+const AdminStudentReport = page(() => import("@/pages/admin/student-report"));
+const AdminCohortSummary = page(() => import("@/pages/admin/cohort-summary"));
+const AdminSiteContent = page(() => import("@/pages/admin/site-content"));
 
-import EvaluatorDashboard from "@/pages/evaluator/dashboard";
-import EvaluatorApplicationDetail from "@/pages/evaluator/application-detail";
+const EvaluatorDashboard = page(() => import("@/pages/evaluator/dashboard"));
+const EvaluatorApplicationDetail = page(() => import("@/pages/evaluator/application-detail"));
 
-import MentorDashboard from "@/pages/mentor/dashboard";
-import MentorTeams from "@/pages/mentor/teams";
-import MentorProjectDetail from "@/pages/mentor/project-detail";
-import MentorFeedback from "@/pages/mentor/feedback";
-import MentorProfile from "@/pages/mentor/profile";
+const MentorDashboard = page(() => import("@/pages/mentor/dashboard"));
+const MentorTeams = page(() => import("@/pages/mentor/teams"));
+const MentorProjectDetail = page(() => import("@/pages/mentor/project-detail"));
+const MentorFeedback = page(() => import("@/pages/mentor/feedback"));
+const MentorProfile = page(() => import("@/pages/mentor/profile"));
 
-import StudentLogin from "@/pages/student/login";
-import StudentDashboard from "@/pages/student/dashboard";
-import StudentSessions from "@/pages/student/sessions";
-import StudentAssignments from "@/pages/student/assignments";
-import StudentAssignmentDetail from "@/pages/student/assignment-detail";
-import StudentAnnouncements from "@/pages/student/announcements";
-import StudentAttendance from "@/pages/student/attendance";
-import StudentTimeline from "@/pages/student/timeline";
-import StudentProjects from "@/pages/student/projects";
-import StudentProjectDetail from "@/pages/student/project-detail";
-import StudentArtifacts from "@/pages/student/artifacts";
-import StudentStudies from "@/pages/student/studies";
-import StudentStudyDetail from "@/pages/student/study-detail";
-import StudentReflections from "@/pages/student/reflections";
-import StudentFeedback from "@/pages/student/feedback";
-import StudentReportPage from "@/pages/student/report";
-import ActivatePage from "@/pages/activate";
-import PeoplePage from "@/pages/people";
-import PersonDetailPage from "@/pages/person-detail";
-import AdminPeople from "@/pages/admin/people";
-import AdminMeetings from "@/pages/admin/meetings";
-import AdminMeetingDetail from "@/pages/admin/meeting-detail";
-import AdminTasks from "@/pages/admin/tasks";
-import AdminFinance from "@/pages/admin/finance";
-import AdminOpsDashboard from "@/pages/admin/ops-dashboard";
-import AdminAuditLogs from "@/pages/admin/audit-logs";
-import AdminCommunications from "@/pages/admin/communications";
-import AdminStudies from "@/pages/admin/studies";
-import AdminTeamStatus from "@/pages/admin/team-status";
-import AdminUsers from "@/pages/admin/users";
-import AdminRoles from "@/pages/admin/roles";
-import AdminDocuments from "@/pages/admin/documents";
-import AdminDocumentDetail from "@/pages/admin/document-detail";
-import AdminMedia from "@/pages/admin/media";
-import AdminInterviews from "@/pages/admin/interviews";
-import AdminAttendance from "@/pages/admin/attendance";
-import AdminReports from "@/pages/admin/reports";
-import AdminSessionDetail from "@/pages/admin/session-detail";
-import StudentProfilePage from "@/pages/student/profile";
+const StudentLogin = page(() => import("@/pages/student/login"));
+const StudentDashboard = page(() => import("@/pages/student/dashboard"));
+const StudentSessions = page(() => import("@/pages/student/sessions"));
+const StudentAssignments = page(() => import("@/pages/student/assignments"));
+const StudentAssignmentDetail = page(() => import("@/pages/student/assignment-detail"));
+const StudentAnnouncements = page(() => import("@/pages/student/announcements"));
+const StudentAttendance = page(() => import("@/pages/student/attendance"));
+const StudentTimeline = page(() => import("@/pages/student/timeline"));
+const StudentProjects = page(() => import("@/pages/student/projects"));
+const StudentProjectDetail = page(() => import("@/pages/student/project-detail"));
+const StudentArtifacts = page(() => import("@/pages/student/artifacts"));
+const StudentStudies = page(() => import("@/pages/student/studies"));
+const StudentStudyDetail = page(() => import("@/pages/student/study-detail"));
+const StudentReflections = page(() => import("@/pages/student/reflections"));
+const StudentFeedback = page(() => import("@/pages/student/feedback"));
+const StudentReportPage = page(() => import("@/pages/student/report"));
+const ActivatePage = page(() => import("@/pages/activate"));
+const PeoplePage = page(() => import("@/pages/people"));
+const PersonDetailPage = page(() => import("@/pages/person-detail"));
+const AdminPeople = page(() => import("@/pages/admin/people"));
+const AdminMeetings = page(() => import("@/pages/admin/meetings"));
+const AdminMeetingDetail = page(() => import("@/pages/admin/meeting-detail"));
+const AdminTasks = page(() => import("@/pages/admin/tasks"));
+const AdminFinance = page(() => import("@/pages/admin/finance"));
+const AdminOpsDashboard = page(() => import("@/pages/admin/ops-dashboard"));
+const AdminAuditLogs = page(() => import("@/pages/admin/audit-logs"));
+const AdminCommunications = page(() => import("@/pages/admin/communications"));
+const AdminStudies = page(() => import("@/pages/admin/studies"));
+const AdminTeamStatus = page(() => import("@/pages/admin/team-status"));
+const AdminUsers = page(() => import("@/pages/admin/users"));
+const AdminRoles = page(() => import("@/pages/admin/roles"));
+const AdminDocuments = page(() => import("@/pages/admin/documents"));
+const AdminDocumentDetail = page(() => import("@/pages/admin/document-detail"));
+const AdminMedia = page(() => import("@/pages/admin/media"));
+const AdminInterviews = page(() => import("@/pages/admin/interviews"));
+const AdminAttendance = page(() => import("@/pages/admin/attendance"));
+const AdminReports = page(() => import("@/pages/admin/reports"));
+const AdminSessionDetail = page(() => import("@/pages/admin/session-detail"));
+const StudentProfilePage = page(() => import("@/pages/student/profile"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -136,12 +139,27 @@ function shellFor(location: string) {
   return Passthrough;
 }
 
+function PageLoading() {
+  return (
+    <div className="flex justify-center py-16" role="status" aria-label="화면을 불러오는 중">
+      <Loader2 className="animate-spin text-muted-foreground" />
+    </div>
+  );
+}
+
 function Router() {
   const [location] = useLocation();
   const Shell = shellFor(location);
 
+  // Suspense 가 둘이다. 안쪽(셸 안)은 화면 조각을 받는 동안 내용 칸만 대기 표시로
+  // 바꾼다 — 바깥 하나만 두면 화면을 옮길 때마다 레이아웃까지 대기 화면으로 바뀌어,
+  // 셸을 Switch 밖에 둔 이유(사이드바 상태 유지)가 깨진다. 바깥은 셸(레이아웃) 조각을
+  // 처음 받을 때만 쓰인다. 셸 컴포넌트는 모듈 수준 상수라 한 번 받은 뒤에는 같은 표면
+  // 안에서 다시 마운트되지 않는다.
   return (
+    <Suspense fallback={<PageLoading />}>
     <Shell>
+    <Suspense fallback={<PageLoading />}>
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/about" component={About} />
@@ -232,7 +250,9 @@ function Router() {
 
       <Route component={NotFound} />
     </Switch>
+    </Suspense>
     </Shell>
+    </Suspense>
   );
 }
 
