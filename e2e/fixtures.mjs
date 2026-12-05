@@ -61,6 +61,13 @@ let program = programs.find((p) => p.name === "검증 프로그램");
 if (!program) program = await ok("POST", "/admin/programs", { cohortId: cohort.id, name: "검증 프로그램", status: "active" });
 log(`기수 #${cohort.id} · 프로그램 #${program.id}`);
 
+// 모집 공고 — 지원은 열린 공고에만 들어간다(설계 08). 학생 픽스처도, 스토리 A2 도 지원으로 만든다.
+const recs = (await ok("GET", "/admin/recruitments")).items ?? [];
+let rec = recs.find((r) => r.title === "검증 모집");
+if (!rec) rec = await ok("POST", "/admin/recruitments", { title: "검증 모집", cohortId: cohort.id });
+if (!rec.accepting) await ok("PATCH", `/admin/recruitments/${rec.id}`, { status: "open", opensAt: null, closesAt: null });
+log(`모집 #${rec.id}(열림 · 합격자 → 검증 기수)`);
+
 // 계정
 const users = (await ok("GET", "/admin/users")).items ?? [];
 let mentor = users.find((u) => u.email === MENTOR.email);

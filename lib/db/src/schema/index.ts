@@ -38,3 +38,4 @@ export * from "./external-links";
 export * from "./studies";
 export * from "./reflections";
 export * from "./team-meetings";
+export * from "./recruitments";

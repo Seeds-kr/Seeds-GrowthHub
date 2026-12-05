@@ -20,6 +20,7 @@
 | 05 | [05-product-experience.md](05-product-experience.md) | **UX 축** — 편집 경험·회의록 템플릿·알림·반응형 | 04(이미지 업로드만) |
 | 06 | [06-team-meeting-notes.md](06-team-meeting-notes.md) | **팀 회의록** · 팀 참고링크 — 학생이 쓰는 첫 협업 문서 | visibility-policy · 03 |
 | 07 | [07-activity-timeline.md](07-activity-timeline.md) | **활동 타임라인 자동 기록** — 무엇을 기록으로 칠 것인가 | 03 · 06 |
+| 08 | [08-recruitment.md](08-recruitment.md) | **모집 공고** — 지원은 열린 공고에만, 마감·대상 기수·모집 완료 | 01 |
 
 **00은 전경, 01~05는 실행 명세다.** 00이 "무엇이 될 것인가"를, 01~05가 "어떻게 만드는가"를 담는다.
 

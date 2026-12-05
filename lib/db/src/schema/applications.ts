@@ -6,6 +6,7 @@ import {
   boolean,
   timestamp,
 } from "drizzle-orm/pg-core";
+import { recruitmentsTable } from "./recruitments";
 
 // Legacy MVP1 status (kept for backward compatibility).
 export const APPLICATION_STATUSES = [
@@ -74,6 +75,10 @@ export const applicationsTable = pgTable("applications", {
     .default("pending")
     .$type<FinalDecision>(),
   adminNote: text("admin_note"),
+  // 어느 모집 공고에 낸 지원서인가(설계 08). 공고 이전 지원서는 비어 있다.
+  recruitmentId: integer("recruitment_id").references(() => recruitmentsTable.id, {
+    onDelete: "restrict",
+  }),
   submittedAt: timestamp("submitted_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

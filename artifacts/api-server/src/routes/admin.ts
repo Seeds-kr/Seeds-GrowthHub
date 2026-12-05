@@ -248,6 +248,11 @@ router.get("/admin/applications", requireRecruiting, async (req, res) => {
   if (isFinalDecision(req.query.finalDecision)) {
     filters.push(eq(applicationsTable.finalDecision, req.query.finalDecision));
   }
+  // 모집 공고별 보기(설계 08).
+  const recruitmentId = Number(req.query.recruitmentId);
+  if (Number.isInteger(recruitmentId) && recruitmentId > 0) {
+    filters.push(eq(applicationsTable.recruitmentId, recruitmentId));
+  }
   const where = filters.length > 0 ? and(...filters) : undefined;
 
   // 상한선이 있다는 사실을 응답에 담는다. 전에는 500 에서 조용히 잘렸고

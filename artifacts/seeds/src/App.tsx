@@ -23,6 +23,7 @@ const ApplySuccess = page(() => import("@/pages/apply-success"));
 const AdminLogin = page(() => import("@/pages/admin/login"));
 const AdminDashboard = page(() => import("@/pages/admin/dashboard"));
 const AdminApplications = page(() => import("@/pages/admin/applications"));
+const AdminRecruitments = page(() => import("@/pages/admin/recruitments"));
 const AdminApplicationDetail = page(() => import("@/pages/admin/application-detail"));
 const AdminEvaluators = page(() => import("@/pages/admin/evaluators"));
 const AdminStudents = page(() => import("@/pages/admin/students"));
@@ -183,6 +184,7 @@ function Router() {
       <Route path="/login" component={AdminLogin} />
       <Route path="/admin/login" component={AdminLogin} />
       <Route path="/admin" component={AdminDashboard} />
+      <Route path="/admin/recruitments" component={AdminRecruitments} />
       <Route path="/admin/applications" component={AdminApplications} />
       <Route path="/admin/applications/:id" component={AdminApplicationDetail} />
       <Route path="/admin/evaluators" component={AdminEvaluators} />

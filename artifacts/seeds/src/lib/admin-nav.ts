@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ClipboardList,
   Megaphone,
+  UserPlus,
   Activity,
   FolderKanban,
   Package,
@@ -151,7 +152,8 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
       { href: "/admin/meetings", label: "회의", icon: CalendarCheck },
       { href: "/admin/tasks", label: "작업", icon: CheckSquare, badgeKey: "tasks" },
       { href: "/admin/documents", label: "문서 & 템플릿", icon: FileStack },
-      { href: "/admin/applications", label: "모집", icon: FileText, requiredOpsRole: "recruiting" },
+      { href: "/admin/recruitments", label: "모집 공고", icon: UserPlus, requiredOpsRole: "recruiting" },
+      { href: "/admin/applications", label: "지원서", icon: FileText, requiredOpsRole: "recruiting" },
       // Read-wide on purpose: this page lists mentor ACCOUNTS, not applicants.
       // Its mutations (create/update user) are gated on `system`, and the
       // per-application assignment routes on `recruiting`.

@@ -432,6 +432,48 @@ console.log("\n── 운영진 ────────────────
     return `${who} 배정 확인`;
   });
 
+  await story("O12", "모집 공고를 열고 마감한다", async () => {
+    need();
+    // 설계 08. 지원은 열린 공고에만 들어가고, 마감하면 막힌다. 픽스처의 "검증 모집" 은
+    // 건드리지 않고 따로 하나 만들어 끝까지 돌린다.
+    const api = async (path, init = {}) => {
+      const r = await p.request.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const title = `주행 모집 ${Date.now()}`;
+    const made = await api("/admin/recruitments", { method: "POST", data: { title } });
+    if (made.status !== 201) throw new Error(`공고 만들기 ${made.status}`);
+    const id = made.j.id;
+    const isOpen = async () => (await api("/recruitments/open")).j.items.some((r) => r.id === id);
+    if (await isOpen()) throw new Error("준비 중인데 공개 목록에 보임");
+
+    if ((await api(`/admin/recruitments/${id}`, { method: "PATCH", data: { status: "open" } })).status !== 200) throw new Error("열기 실패");
+    if (!(await isOpen())) throw new Error("열었는데 공개 목록에 없음");
+    const form = {
+      name: "주행 공고 지원", email: `story-rec${Date.now()}@example.com`, phone: "010-0000-0000", school: "주행학교",
+      grade: "2학년", birthYear: 2006, interestArea: "웹", motivation: "주행", experience: "주행",
+      problemAwareness: "주행", expectation: "주행", privacyConsent: true, recruitmentId: id,
+    };
+    const applied = await api("/applications", { method: "POST", data: form });
+    if (applied.status !== 201) throw new Error(`열린 공고에 지원 ${applied.status}`);
+    const listed = await api(`/admin/applications?recruitmentId=${id}`);
+    if (listed.j?.total !== 1) throw new Error(`공고별 지원서 ${listed.j?.total}건 (1 이어야)`);
+
+    if ((await api(`/admin/recruitments/${id}`, { method: "PATCH", data: { status: "closed" } })).status !== 200) throw new Error("마감 실패");
+    if (await isOpen()) throw new Error("마감했는데 공개 목록에 보임");
+    const late = await api("/applications", { method: "POST", data: { ...form, email: `late${Date.now()}@example.com` } });
+    if (late.status !== 409) throw new Error(`마감 뒤 지원이 ${late.status} (409 여야)`);
+    const del = await api(`/admin/recruitments/${id}`, { method: "DELETE" });
+    if (del.status !== 409) throw new Error(`지원서 있는 공고 삭제가 ${del.status} (409 여야)`);
+
+    await p.goto(BASE + "/admin/recruitments", { waitUntil: "networkidle" });
+    const card = p.locator(`[data-testid="recruitment-${id}"]`);
+    if (!(await card.count())) throw new Error("모집 공고 화면에 카드가 없음");
+    if (!(await card.innerText()).includes("마감")) throw new Error("카드에 마감 표시가 없음");
+    return "준비→열림(공개·지원 201·공고별 1건)→마감(공개 빠짐·지원 409·삭제 409)·화면 카드";
+  });
+
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {
     need();
     // 왜 이 스토리가 있는가: 다운로드 라우트가 응답을 아예 안 보내는 채로
