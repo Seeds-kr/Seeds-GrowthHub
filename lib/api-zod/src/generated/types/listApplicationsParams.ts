@@ -15,6 +15,7 @@ import type { ListApplicationsEvaluationCompletion } from "./listApplicationsEva
 
 export type ListApplicationsParams = {
   q?: string;
+  recruitmentId?: number;
   applicationStatus?: ApplicationLifecycleStatus;
   finalDecision?: FinalDecision;
   evaluationCompletion?: ListApplicationsEvaluationCompletion;

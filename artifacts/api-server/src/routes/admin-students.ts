@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   db,
   applicationsTable,
+  recruitmentsTable,
   usersTable,
   studentsTable,
   studentCohortsTable,
@@ -113,6 +114,21 @@ router.post(
             isActive: true,
           })
           .returning();
+        // 모집 공고에 대상 기수가 있으면 그 기수에 바로 넣는다(설계 08). 합격자 전환이
+        // 곧 "모집 완료" 의 마지막 걸음이라, 여기서 기수 편성을 따로 하게 두면 빠뜨린다.
+        if (app.recruitmentId) {
+          const [rec] = await tx
+            .select({ cohortId: recruitmentsTable.cohortId })
+            .from(recruitmentsTable)
+            .where(eq(recruitmentsTable.id, app.recruitmentId))
+            .limit(1);
+          if (rec?.cohortId) {
+            await tx
+              .insert(studentCohortsTable)
+              .values({ studentId: student.id, cohortId: rec.cohortId })
+              .onConflictDoNothing();
+          }
+        }
         return { user, student };
       });
       let activation:

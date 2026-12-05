@@ -43,6 +43,13 @@
       "when": 1796118517857,
       "tag": "0005_split_activity_source_types",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796443659320,
+      "tag": "0006_recruitments",
+      "breakpoints": true
     }
   ]
 }

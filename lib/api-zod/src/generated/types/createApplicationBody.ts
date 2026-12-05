@@ -63,4 +63,6 @@ export interface CreateApplicationBody {
    */
   expectation: string;
   privacyConsent: boolean;
+  /** 지원하는 모집 공고. 지금 받는 공고가 하나뿐이면 생략할 수 있다(설계 08). */
+  recruitmentId?: number;
 }

@@ -62,6 +62,12 @@ export const CreateApplicationBody = zod.object({
     .max(createApplicationBodyProblemAwarenessMax),
   expectation: zod.string().min(1).max(createApplicationBodyExpectationMax),
   privacyConsent: zod.literal(true),
+  recruitmentId: zod
+    .number()
+    .optional()
+    .describe(
+      "지원하는 모집 공고. 지금 받는 공고가 하나뿐이면 생략할 수 있다(설계 08).",
+    ),
 });
 
 /**
@@ -126,6 +132,7 @@ export const AdminMeResponse = zod.object({
  */
 export const ListApplicationsQueryParams = zod.object({
   q: zod.coerce.string().optional(),
+  recruitmentId: zod.coerce.number().optional(),
   applicationStatus: zod
     .enum([
       "submitted",
@@ -365,6 +372,7 @@ export const GetApplicationResponse = zod
       "withdrawn",
     ]),
     adminNote: zod.string().nullable(),
+    recruitmentId: zod.number().nullish(),
     submittedAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
   })
@@ -513,6 +521,7 @@ export const UpdateApplicationResponse = zod.object({
     "withdrawn",
   ]),
   adminNote: zod.string().nullable(),
+  recruitmentId: zod.number().nullish(),
   submittedAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -769,6 +778,7 @@ export const SetFinalDecisionResponse = zod.object({
     "withdrawn",
   ]),
   adminNote: zod.string().nullable(),
+  recruitmentId: zod.number().nullish(),
   submittedAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -832,6 +842,7 @@ export const GetEvaluatorApplicationResponse = zod.object({
       "withdrawn",
     ]),
     adminNote: zod.string().nullable(),
+    recruitmentId: zod.number().nullish(),
     submittedAt: zod.coerce.date(),
     updatedAt: zod.coerce.date(),
   }),

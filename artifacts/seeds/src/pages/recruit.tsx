@@ -2,6 +2,7 @@ import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { useSiteContent, RECRUIT_DEFAULT } from "@/lib/site-content";
+import { useOpenRecruitments, closesLabel } from "@/lib/recruitments";
 import { Reveal, Stagger, StaggerItem } from "@/lib/motion";
 import { SurfaceCard } from "@/components/SurfaceCard";
 import { YearTrack } from "@/components/YearTrack";
@@ -21,6 +22,8 @@ function cleanPhase(text: string): string {
 
 export default function Recruit() {
   const { value: c } = useSiteContent("page.recruit", RECRUIT_DEFAULT);
+  const open = useOpenRecruitments();
+  const items = open.data?.items ?? [];
   return (
     <PublicLayout>
       {/* Hero */}
@@ -37,11 +40,27 @@ export default function Recruit() {
         <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mb-10 leading-relaxed whitespace-pre-line">
           {c.hero.body}
         </p>
-        <Link href="/apply">
-          <Button size="lg" className="text-lg px-8 h-14">
-            {c.hero.ctaLabel}
-          </Button>
-        </Link>
+        {/* 모집 공고가 열려 있을 때만 지원 버튼을 보인다(설계 08). 닫혀 있는데 버튼이
+            있으면 누른 사람이 폼을 다 쓰고 나서야 "지금은 모집 기간이 아닙니다" 를 본다. */}
+        {open.isLoading ? (
+          <div className="h-14" />
+        ) : items.length > 0 ? (
+          <div className="flex flex-col items-center gap-3" data-testid="recruit-open">
+            <p className="text-sm font-medium text-primary">
+              모집 중 · {items.map((r) => r.title).join(" · ")}
+              {items.length === 1 && items[0].closesAt ? ` · ${closesLabel(items[0].closesAt)} 마감` : ""}
+            </p>
+            <Link href="/apply">
+              <Button size="lg" className="text-lg px-8 h-14">
+                {c.hero.ctaLabel}
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <p className="rounded-md border border-border bg-card px-5 py-3 text-muted-foreground" data-testid="recruit-closed">
+            지금은 모집 기간이 아닙니다. 다음 모집 일정은 아래 안내를 확인해 주세요.
+          </p>
+        )}
         </Reveal>
       </section>
 

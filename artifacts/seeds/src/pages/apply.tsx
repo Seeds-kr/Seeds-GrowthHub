@@ -1,5 +1,5 @@
 import { PublicLayout } from "@/components/layout/PublicLayout";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CreateApplicationBody } from "@workspace/api-zod";
@@ -15,6 +15,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { koErrorMap } from "@/lib/zod-ko";
+import { useState } from "react";
+import { useOpenRecruitments, closesLabel } from "@/lib/recruitments";
 
 type ApplyFormValues = z.input<typeof CreateApplicationBody>;
 
@@ -41,26 +43,81 @@ export default function Apply() {
     },
   });
 
+  // 지원은 지금 열린 모집 공고에 낸다(설계 08). 하나면 그것, 여럿이면 고르게 한다.
+  const open = useOpenRecruitments();
+  const items = open.data?.items ?? [];
+  const [picked, setPicked] = useState<string>("");
+  const recruitment = items.length === 1 ? items[0] : items.find((r) => String(r.id) === picked);
+
   const onSubmit = (data: ApplyFormValues) => {
-    createMutation.mutate({ data }, {
+    if (!recruitment) {
+      toast({ title: "지원할 모집을 골라 주세요.", variant: "destructive" });
+      return;
+    }
+    createMutation.mutate({ data: { ...data, recruitmentId: recruitment.id } }, {
       onSuccess: () => {
         setLocation("/apply/success");
       },
-      onError: () => {
+      onError: (e: any) => {
+        // 409 = 그사이 모집이 마감됨. 서버 문구를 그대로 보여준다.
+        const serverMsg = e?.data?.error;
         toast({
           title: "제출 실패",
-          description: "지원서 제출 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
+          description: serverMsg ?? "지원서 제출 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.",
           variant: "destructive"
         });
+        if (e?.status === 409) open.refetch();
       }
     });
   };
+
+  if (open.isLoading) {
+    return (
+      <PublicLayout>
+        <div className="flex justify-center py-32"><Loader2 className="animate-spin text-muted-foreground" /></div>
+      </PublicLayout>
+    );
+  }
+  if (items.length === 0) {
+    return (
+      <PublicLayout>
+        <div className="container mx-auto max-w-2xl px-4 py-24 text-center" data-testid="apply-closed">
+          <h1 className="mb-4 text-3xl font-serif font-bold">지금은 모집 기간이 아닙니다</h1>
+          <p className="mb-8 text-muted-foreground">모집이 열리면 이 화면에서 지원할 수 있습니다. 일정은 모집 안내에서 확인해 주세요.</p>
+          <Link href="/recruit"><Button variant="outline">모집 안내 보기</Button></Link>
+        </div>
+      </PublicLayout>
+    );
+  }
 
   return (
     <PublicLayout>
       <div className="bg-muted/30 border-b border-border py-12">
         <div className="container mx-auto px-4 max-w-3xl">
           <h1 className="text-3xl md:text-4xl font-serif font-bold mb-4">지원서 작성</h1>
+          {items.length === 1 ? (
+            <p className="mb-3 font-medium text-primary" data-testid="apply-recruitment">
+              {items[0].title}
+              {items[0].closesAt ? ` · ${closesLabel(items[0].closesAt)} 마감` : ""}
+            </p>
+          ) : (
+            <div className="mb-4 max-w-md space-y-1.5">
+              <p className="text-sm font-medium">지원할 모집 *</p>
+              <Select value={picked} onValueChange={setPicked}>
+                <SelectTrigger data-testid="apply-recruitment-select"><SelectValue placeholder="모집을 골라 주세요" /></SelectTrigger>
+                <SelectContent>
+                  {items.map((r) => (
+                    <SelectItem key={r.id} value={String(r.id)}>
+                      {r.title}{r.closesAt ? ` · ${closesLabel(r.closesAt)} 마감` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          {recruitment?.descriptionMd ? (
+            <p className="mb-4 whitespace-pre-line text-sm leading-relaxed text-foreground/80">{recruitment.descriptionMd}</p>
+          ) : null}
           <p className="text-muted-foreground">
             모든 문항은 꼼꼼히 검토됩니다. 본인의 이야기와 열정을 진솔하게 담아주세요.
           </p>

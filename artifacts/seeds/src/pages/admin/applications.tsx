@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/mvp3-api";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { ApplicationStatus } from "@workspace/api-zod";
@@ -58,10 +60,19 @@ export default function AdminApplications() {
   const [q, setQ] = useState("");
   const debouncedQ = useDebounce(q, 500);
   const [status, setStatus] = useState<ApplicationStatus | "all">("all");
+  // 모집 공고 화면의 "지원서 보기" 가 ?recruitmentId= 로 넘겨준다(설계 08).
+  const [recruitmentId, setRecruitmentId] = useState<string>(
+    () => new URLSearchParams(window.location.search).get("recruitmentId") ?? "all",
+  );
+  const recruitments = useQuery({
+    queryKey: ["admin-recruitments"],
+    queryFn: () => api<{ items: { id: number; title: string }[] }>("/admin/recruitments"),
+  });
 
   const params: any = {};
   if (debouncedQ) params.q = debouncedQ;
   if (status !== "all") params.applicationStatus = status;
+  if (recruitmentId !== "all") params.recruitmentId = Number(recruitmentId);
 
   const { data, isLoading } = useListApplications(params);
 
@@ -78,7 +89,7 @@ export default function AdminApplications() {
                 세어야 한다. 특히 좁혔을 때 0건과 로딩 중이 구분되지 않는다. */}
             {!isLoading && data ? (
               <p className="mt-2 text-sm text-muted-foreground" data-testid="text-result-count">
-                {debouncedQ || status !== "all" ? "조건에 맞는 지원서 " : "전체 "}
+                {debouncedQ || status !== "all" || recruitmentId !== "all" ? "조건에 맞는 지원서 " : "전체 "}
                 <strong className="text-foreground">{data.total}</strong>건
                 {/* 서버가 상한선까지만 돌려준다. 그 사실을 말하지 않으면 화면은
                     "전체 500건" 이라고 자신 있게 거짓말한다 — 501번째부터는
@@ -106,6 +117,19 @@ export default function AdminApplications() {
             onChange={(e) => setQ(e.target.value)}
             className="pl-9"
           />
+        </div>
+        <div className="w-full md:w-64">
+          <Select value={recruitmentId} onValueChange={setRecruitmentId}>
+            <SelectTrigger data-testid="filter-recruitment">
+              <SelectValue placeholder="모집 공고" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">모든 모집</SelectItem>
+              {recruitments.data?.items.map((r) => (
+                <SelectItem key={r.id} value={String(r.id)}>{r.title}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="w-full md:w-64">
           <Select value={status} onValueChange={(v: any) => setStatus(v)}>

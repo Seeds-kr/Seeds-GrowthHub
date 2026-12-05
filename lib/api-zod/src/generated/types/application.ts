@@ -28,6 +28,7 @@ export interface Application {
   applicationStatus: ApplicationLifecycleStatus;
   finalDecision: FinalDecision;
   adminNote: string | null;
+  recruitmentId?: number | null;
   submittedAt: Date;
   updatedAt: Date;
 }

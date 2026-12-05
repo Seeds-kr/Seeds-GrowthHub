@@ -133,6 +133,9 @@ paths:
           name: q
           schema: { type: string }
         - in: query
+          name: recruitmentId
+          schema: { type: integer }
+        - in: query
           name: applicationStatus
           schema:
             $ref: "#/components/schemas/ApplicationLifecycleStatus"
@@ -642,6 +645,9 @@ components:
         privacyConsent:
           type: boolean
           enum: [true]
+        recruitmentId:
+          type: integer
+          description: 지원하는 모집 공고. 지금 받는 공고가 하나뿐이면 생략할 수 있다(설계 08).
       required:
         - name
         - email
@@ -684,6 +690,9 @@ components:
           $ref: "#/components/schemas/FinalDecision"
         adminNote:
           type: string
+          nullable: true
+        recruitmentId:
+          type: integer
           nullable: true
         submittedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }

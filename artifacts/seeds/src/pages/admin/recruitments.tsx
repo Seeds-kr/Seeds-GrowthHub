@@ -1,0 +1,284 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { useState } from "react";
+import { api, type Cohort } from "@/lib/mvp3-api";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { toast } from "@/hooks/use-toast";
+import { EmptyState } from "@/components/EmptyState";
+
+/**
+ * 모집 공고 (설계 08). 공고를 만들고 → 열고 → 지원서를 심사하고 → 마감한 뒤 합격자를
+ * 학생으로 전환하면 한 번의 모집이 끝난다. 그 흐름의 남은 일을 카드마다 숫자로 보여준다.
+ */
+type Phase = "draft" | "scheduled" | "open" | "ended" | "closed";
+type Recruitment = {
+  id: number;
+  title: string;
+  kind: "regular" | "rolling";
+  descriptionMd: string | null;
+  opensAt: string | null;
+  closesAt: string | null;
+  status: "draft" | "open" | "closed";
+  phase: Phase;
+  accepting: boolean;
+  cohortId: number | null;
+  cohortName: string | null;
+  counts: { total: number; pending: number; accepted: number; converted: number };
+};
+
+const PHASE_LABEL: Record<Phase, string> = {
+  draft: "준비 중",
+  scheduled: "시작 전",
+  open: "모집 중",
+  ended: "기간 끝남",
+  closed: "마감",
+};
+const PHASE_TONE: Record<Phase, string> = {
+  draft: "bg-muted text-muted-foreground",
+  scheduled: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
+  open: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
+  ended: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
+  closed: "bg-muted text-muted-foreground",
+};
+const KIND_LABEL = { regular: "정기 모집", rolling: "수시 모집" } as const;
+
+/** <input type="datetime-local"> 값 ↔ ISO. 입력은 보는 사람의 시간대로 해석한다. */
+const toLocalInput = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
+const fmt = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
+
+const EMPTY = { title: "", kind: "regular" as Recruitment["kind"], cohortId: "none", descriptionMd: "", opensAt: "", closesAt: "" };
+
+export default function AdminRecruitments() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Recruitment | null>(null);
+  const [form, setForm] = useState(EMPTY);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-recruitments"],
+    queryFn: () => api<{ items: Recruitment[] }>("/admin/recruitments"),
+  });
+  const cohorts = useQuery({
+    queryKey: ["admin-cohorts"],
+    queryFn: () => api<{ items: Cohort[] }>("/admin/cohorts"),
+  });
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["admin-recruitments"] });
+  };
+  const onError = (e: any) => toast({ title: "실패", description: e?.data?.error ?? e.message, variant: "destructive" });
+
+  const save = useMutation({
+    mutationFn: () => {
+      const body = {
+        title: form.title,
+        kind: form.kind,
+        cohortId: form.cohortId === "none" ? null : Number(form.cohortId),
+        descriptionMd: form.descriptionMd || null,
+        opensAt: fromLocalInput(form.opensAt),
+        closesAt: fromLocalInput(form.closesAt),
+      };
+      return editing
+        ? api(`/admin/recruitments/${editing.id}`, { method: "PATCH", body })
+        : api(`/admin/recruitments`, { method: "POST", body });
+    },
+    onSuccess: () => { refresh(); setOpen(false); setEditing(null); setForm(EMPTY); toast({ title: "저장됨" }); },
+    onError,
+  });
+  const setStatus = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: Recruitment["status"] }) =>
+      api(`/admin/recruitments/${id}`, { method: "PATCH", body: { status } }),
+    onSuccess: (_d, v) => { refresh(); toast({ title: v.status === "open" ? "모집을 열었습니다" : v.status === "closed" ? "모집을 마감했습니다" : "준비 중으로 돌렸습니다" }); },
+    onError,
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => api(`/admin/recruitments/${id}`, { method: "DELETE" }),
+    onSuccess: () => { refresh(); toast({ title: "삭제됨" }); },
+    onError,
+  });
+
+  const openNew = () => { setEditing(null); setForm(EMPTY); setOpen(true); };
+  const openEdit = (r: Recruitment) => {
+    setEditing(r);
+    setForm({
+      title: r.title,
+      kind: r.kind,
+      cohortId: r.cohortId ? String(r.cohortId) : "none",
+      descriptionMd: r.descriptionMd ?? "",
+      opensAt: toLocalInput(r.opensAt),
+      closesAt: toLocalInput(r.closesAt),
+    });
+    setOpen(true);
+  };
+
+  return (
+    <>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-serif font-bold">모집 공고</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            공고를 열어야 공개 사이트에서 지원을 받습니다. 기간을 정하면 그 안에서만 받습니다.
+          </p>
+        </div>
+        <Button onClick={openNew} data-testid="button-new-recruitment">+ 새 모집</Button>
+      </div>
+
+      {isLoading ? (
+        <Loader2 className="mx-auto animate-spin" />
+      ) : !data?.items.length ? (
+        <Card><CardContent className="p-0"><EmptyState title="모집 공고가 없습니다." hint="새 모집을 만들고 열면 공개 사이트의 지원하기가 열립니다." /></CardContent></Card>
+      ) : (
+        <div className="space-y-4">
+          {data.items.map((r) => {
+            const undecided = r.counts.pending;
+            const toConvert = r.counts.accepted - r.counts.converted;
+            const done = r.phase === "closed" && r.counts.total > 0 && undecided === 0 && toConvert === 0;
+            return (
+              <Card key={r.id} data-testid={`recruitment-${r.id}`}>
+                <CardContent className="space-y-4 p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-semibold">{r.title}</h2>
+                        <Badge variant="outline" className={PHASE_TONE[r.phase]}>{PHASE_LABEL[r.phase]}</Badge>
+                        {done ? <Badge variant="outline" className={PHASE_TONE.open}>모집 완료</Badge> : null}
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {KIND_LABEL[r.kind]}
+                        {" · "}
+                        {r.opensAt || r.closesAt ? `${fmt(r.opensAt) ?? "바로"} ~ ${fmt(r.closesAt) ?? "마감할 때까지"}` : "기간 없음(열어 둔 동안)"}
+                        {" · "}
+                        {r.cohortName ? `합격자 → ${r.cohortName}` : "대상 기수 없음"}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {r.status !== "open" ? (
+                        <Button size="sm" onClick={() => setStatus.mutate({ id: r.id, status: "open" })} disabled={setStatus.isPending}>
+                          모집 열기
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => setStatus.mutate({ id: r.id, status: "closed" })} disabled={setStatus.isPending}>
+                          마감하기
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" onClick={() => openEdit(r)}>수정</Button>
+                      {r.counts.total === 0 ? (
+                        <Button size="sm" variant="ghost" onClick={() => { if (confirm(`"${r.title}" 을 지울까요?`)) remove.mutate(r.id); }}>
+                          삭제
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border sm:grid-cols-4">
+                    {[
+                      ["지원", r.counts.total],
+                      ["결과 미정", undecided],
+                      ["합격", r.counts.accepted],
+                      ["학생 전환", r.counts.converted],
+                    ].map(([label, n]) => (
+                      <div key={label as string} className="bg-card px-3 py-2">
+                        <div className="text-xs text-muted-foreground">{label}</div>
+                        <div className="text-lg font-bold tabular-nums">{n}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 다음에 할 일. 모집을 끝내려면 결과를 다 정하고, 합격자를 학생으로 전환한다. */}
+                  {r.counts.total > 0 && !done ? (
+                    <p className="text-sm text-muted-foreground">
+                      {undecided > 0 ? `결과를 정하지 않은 지원서 ${undecided}건. ` : ""}
+                      {toConvert > 0 ? (
+                        <>아직 학생으로 전환하지 않은 합격자 {toConvert}명 — <Link href="/admin/students" className="underline">학생 관리</Link>에서 전환합니다. </>
+                      ) : null}
+                      {r.status === "open" ? "다 받았으면 마감하세요." : ""}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap gap-3 text-sm">
+                    <Link href={`/admin/applications?recruitmentId=${r.id}`} className="underline underline-offset-4">
+                      지원서 보기
+                    </Link>
+                    {r.accepting ? (
+                      <a href="/apply" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                        공개 지원 화면 열기
+                      </a>
+                    ) : null}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{editing ? "모집 수정" : "새 모집"}</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="rec-title">제목</Label>
+              <Input id="rec-title" placeholder="예: 2027 Seeds 정기모집" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>구분</Label>
+                <Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v as Recruitment["kind"] })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="regular">정기 모집</SelectItem>
+                    <SelectItem value="rolling">수시 모집</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>합격자가 들어갈 기수</Label>
+                <Select value={form.cohortId} onValueChange={(v) => setForm({ ...form, cohortId: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">정하지 않음</SelectItem>
+                    {cohorts.data?.items.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="rec-opens">시작 <span className="font-normal text-muted-foreground">(비우면 열 때부터)</span></Label>
+                <Input id="rec-opens" type="datetime-local" value={form.opensAt} onChange={(e) => setForm({ ...form, opensAt: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="rec-closes">마감 <span className="font-normal text-muted-foreground">(비우면 마감할 때까지)</span></Label>
+                <Input id="rec-closes" type="datetime-local" value={form.closesAt} onChange={(e) => setForm({ ...form, closesAt: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="rec-desc">공고 내용 <span className="font-normal text-muted-foreground">(선택 · 지원 화면 위에 보입니다)</span></Label>
+              <Textarea id="rec-desc" rows={5} placeholder="모집 대상, 일정, 활동 내용 등" value={form.descriptionMd} onChange={(e) => setForm({ ...form, descriptionMd: e.target.value })} />
+            </div>
+            {!editing ? <p className="text-xs text-muted-foreground">저장하면 "준비 중" 으로 만들어집니다. 목록에서 "모집 열기" 를 눌러야 지원을 받습니다.</p> : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>취소</Button>
+            <Button disabled={!form.title.trim() || save.isPending} onClick={() => save.mutate()}>저장</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
