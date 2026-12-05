@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ClipboardList,
   Megaphone,
+  Briefcase,
   UserPlus,
   Activity,
   FolderKanban,
@@ -147,6 +148,8 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     key: "ops",
     items: [
       { href: "/admin/meetings", label: "회의", icon: CalendarCheck },
+      // 운영진이 함께 하는 일 한 덩어리(모집 홍보·정기모임 …) — 할 일은 아래 '작업' 보드에도 뜬다(설계 09).
+      { href: "/admin/ops-projects", label: "운영 프로젝트", icon: Briefcase },
       { href: "/admin/tasks", label: "작업", icon: CheckSquare, badgeKey: "tasks" },
       { href: "/admin/documents", label: "문서 & 템플릿", icon: FileStack },
       { href: "/admin/recruitments", label: "모집 공고", icon: UserPlus, requiredOpsRole: "recruiting" },

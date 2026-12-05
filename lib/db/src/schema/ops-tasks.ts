@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 import { meetingsTable } from "./meetings";
+import { opsProjectsTable, type DueAnchor } from "./ops-projects";
 
 /**
  * Operational tasks / action items.
@@ -55,6 +56,13 @@ export const opsTasksTable = pgTable(
       () => meetingsTable.id,
       { onDelete: "set null" },
     ),
+    /** 운영 프로젝트(설계 09). 프로젝트를 지우려면 할 일이 없어야 한다 — 보관으로 대신한다. */
+    projectId: integer("project_id").references(() => opsProjectsTable.id, { onDelete: "restrict" }),
+    /** 날짜를 프로젝트 기준일에 묶었으면 그 기준과 며칠(음수 = 전). dueDate 는 서버가 계산해 넣는다. */
+    dueAnchor: text("due_anchor").$type<DueAnchor>(),
+    dueOffsetDays: integer("due_offset_days"),
+    /** 결과물·게시물 링크. */
+    resultUrl: text("result_url"),
     /** Polymorphic link to a related object (e.g. "project", "session"). */
     linkedObjectType: text("linked_object_type"),
     linkedObjectId: integer("linked_object_id"),
@@ -71,6 +79,7 @@ export const opsTasksTable = pgTable(
   (t) => ({
     byStatus: index("ops_tasks_status_idx").on(t.status),
     byAssignee: index("ops_tasks_assignee_idx").on(t.assigneeId),
+    byProject: index("ops_tasks_project_idx").on(t.projectId),
     bySourceMeeting: index("ops_tasks_source_meeting_idx").on(
       t.sourceMeetingId,
     ),

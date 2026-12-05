@@ -39,3 +39,4 @@ export * from "./studies";
 export * from "./reflections";
 export * from "./team-meetings";
 export * from "./recruitments";
+export * from "./ops-projects";

@@ -97,6 +97,12 @@ export type OpsTask = {
   assigneeEmail?: string | null;
   assigneeActive?: boolean | null;
   sourceMeetingTitle?: string | null;
+  // 운영 프로젝트(설계 09)
+  projectId?: number | null;
+  projectTitle?: string | null;
+  dueAnchor?: "start" | "mid" | "end" | null;
+  dueOffsetDays?: number | null;
+  resultUrl?: string | null;
 };
 
 export type MeetingDetail = Meeting & { actionItems: OpsTask[] };
