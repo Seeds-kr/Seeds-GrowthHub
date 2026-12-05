@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { koErrorMap } from "@/lib/zod-ko";
 import { useState } from "react";
 import { useOpenRecruitments, closesLabel } from "@/lib/recruitments";
+import { REFERRAL_OPTIONS } from "@/lib/referral";
 
 type ApplyFormValues = z.input<typeof CreateApplicationBody>;
 
@@ -26,7 +27,14 @@ export default function Apply() {
   const { toast } = useToast();
 
   const form = useForm<ApplyFormValues>({
-    resolver: zodResolver(CreateApplicationBody, { errorMap: koErrorMap }),
+    // 유입 경로는 API 에선 선택(옛 클라이언트 호환)이지만 지원 화면에선 필수로 받는다.
+    resolver: zodResolver(
+      CreateApplicationBody.refine((d) => !!d.referralSource, {
+        path: ["referralSource"],
+        message: "Seeds 모집을 처음 어디서 알게 되셨는지 골라 주세요.",
+      }),
+      { errorMap: koErrorMap },
+    ),
     defaultValues: {
       name: "",
       email: "",
@@ -40,6 +48,8 @@ export default function Apply() {
       problemAwareness: "",
       expectation: "",
       privacyConsent: false as unknown as true,
+      referralDetail: "",
+      referralSources: [],
     },
   });
 
@@ -251,6 +261,58 @@ export default function Apply() {
                   <FormMessage />
                 </FormItem>
               )} />
+            </div>
+
+            {/* 유입 경로 — 홍보 채널별 성과를 세는 원자료(설계 08 §6) */}
+            <div className="space-y-6">
+              <h2 className="text-2xl font-serif font-bold border-b border-border pb-2">지원 경로</h2>
+              <FormField control={form.control} name="referralSource" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Seeds 모집을 처음 어디에서 알게 되셨나요? *</FormLabel>
+                  <Select value={field.value ?? ""} onValueChange={field.onChange}>
+                    <FormControl>
+                      <SelectTrigger data-testid="select-referral-source"><SelectValue placeholder="하나를 골라 주세요" /></SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {REFERRAL_OPTIONS.map(([k, label, hint]) => (
+                        <SelectItem key={k} value={k}>{label}{hint ? ` (${hint})` : ""}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <FormField control={form.control} name="referralDetail" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>구체적으로 어디였나요? <span className="font-normal text-muted-foreground">(선택 · 예: 링커리어, OO대 에브리타임, 컴퓨터공학과 학생회)</span></FormLabel>
+                  <FormControl><Input maxLength={200} {...field} value={field.value ?? ""} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <FormField control={form.control} name="referralSources" render={({ field }) => {
+                const picked = new Set(field.value ?? []);
+                return (
+                  <FormItem>
+                    <FormLabel>여러 곳에서 보셨다면 모두 골라 주세요 <span className="font-normal text-muted-foreground">(선택)</span></FormLabel>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {REFERRAL_OPTIONS.map(([k, label]) => (
+                        <label key={k} className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={picked.has(k)}
+                            onCheckedChange={(on) => {
+                              const next = new Set(picked);
+                              if (on) next.add(k); else next.delete(k);
+                              field.onChange([...next]);
+                            }}
+                            data-testid={`referral-multi-${k}`}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </FormItem>
+                );
+              }} />
             </div>
 
             {/* 동의 및 제출 */}

@@ -50,6 +50,13 @@
       "when": 1796443659320,
       "tag": "0006_recruitments",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796446147213,
+      "tag": "0007_application_referral",
+      "breakpoints": true
     }
   ]
 }

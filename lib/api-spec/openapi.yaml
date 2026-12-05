@@ -648,6 +648,16 @@ components:
         recruitmentId:
           type: integer
           description: 지원하는 모집 공고. 지금 받는 공고가 하나뿐이면 생략할 수 있다(설계 08).
+        referralSource:
+          $ref: "#/components/schemas/ReferralSource"
+        referralDetail:
+          type: string
+          maxLength: 200
+        referralSources:
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/ReferralSource"
       required:
         - name
         - email
@@ -661,6 +671,11 @@ components:
         - problemAwareness
         - expectation
         - privacyConsent
+
+    ReferralSource:
+      type: string
+      description: 지원서 유입 경로(설계 08 §6)
+      enum: [campus_platform, it_community, club_curation, everytime, student_council, university_office, instagram, linkedin, kakao_discord, referral, other_club, other]
 
     CreateApplicationResponse:
       type: object
@@ -694,6 +709,17 @@ components:
         recruitmentId:
           type: integer
           nullable: true
+        referralSource:
+          allOf:
+            - $ref: "#/components/schemas/ReferralSource"
+          nullable: true
+        referralDetail:
+          type: string
+          nullable: true
+        referralSources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReferralSource"
         submittedAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
       required:

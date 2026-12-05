@@ -55,6 +55,7 @@ export * from "./listUsersParams";
 export * from "./okResponse";
 export * from "./opsRole";
 export * from "./recommendation";
+export * from "./referralSource";
 export * from "./sessionUser";
 export * from "./setFinalDecisionBody";
 export * from "./submitEvaluationBody";

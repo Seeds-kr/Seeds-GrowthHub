@@ -1,3 +1,4 @@
+import { REFERRAL_LABEL } from "@/lib/referral";
 import { useParams, Link } from "wouter";
 import {
   useGetApplication,
@@ -268,6 +269,18 @@ export default function AdminApplicationDetail() {
               <Field label="학년" value={application.grade} />
               <Field label="출생연도" value={`${application.birthYear}`} />
               <Field label="관심분야" value={application.interestArea} />
+              <Field
+                label="처음 알게 된 곳"
+                value={
+                  application.referralSource
+                    ? `${REFERRAL_LABEL[application.referralSource] ?? application.referralSource}${application.referralDetail ? ` · ${application.referralDetail}` : ""}`
+                    : "응답 없음"
+                }
+              />
+              <Field
+                label="접한 곳 전부"
+                value={(application.referralSources ?? []).map((k) => REFERRAL_LABEL[k] ?? k).join(", ") || "—"}
+              />
             </div>
           </div>
 
