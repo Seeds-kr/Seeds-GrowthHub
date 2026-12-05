@@ -12,10 +12,19 @@
 # 하나가 6~20초로 흔들려 networkidle 30초 제한에 걸린다(2026-11-11 실측, 메인 서버·
 # 송도서버 둘 다 LAX). 앱 고장이 아니다. 바깥 경로는 마지막 「공개 주소」 단계가 본다.
 #
+# **운영 DB 에 쓰지 않는다(2026-12-05~).** 매번 운영 DB 를 덤프해 사본(growthhub_verify)을
+# 만들고, 그 사본을 쓰는 임시 API(127.0.0.1:18187)·라우터(18188)를 띄워 거기에 돌린다.
+# 픽스처 계정·팀은 e2e/fixtures.mjs 가 사본에 만든다. 끝나면(실패해도) 전부 지운다.
+# 전에는 운영에 직접 돌아 "스토리 주행…" 지원서·공지·과제가 매일 운영 화면에 쌓였다.
+#
+# 브랜치 시험에도 쓴다: REPO=<작업 트리> 로 부르면 그 트리의 빌드·마이그레이션으로 돈다
+# (트리에서 api-server·seeds 를 먼저 빌드해 둘 것). 사본에는 REPO 의 마이그레이션을 먼저
+# 적용하므로, 스키마가 바뀌는 브랜치도 운영을 건드리지 않고 시험할 수 있다.
+#
 # 실패하면 종료 코드가 0이 아니다. 타이머가 그걸 보고 journal 에 남긴다.
 set -uo pipefail
 
-REPO=/home/harvester/Seeds-GrowthHub
+REPO="${REPO:-/home/harvester/Seeds-GrowthHub}"
 LOG=/home/harvester/seeds-preview/verify.log
 export PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH"
 set -a; . "$HOME/.secrets/seeds-preview.env"; set +a
@@ -24,7 +33,10 @@ set -a; . "$HOME/.secrets/seeds-preview.env"; set +a
 # 스토리의 p.request.fetch(Playwright 자체 네트워크)는 https: 아니면 호스트 이름이
 # localhost 일 때만 그 쿠키를 싣는다. 127.0.0.1 이면 O11·S7·S8·S9 가 401 로 떨어진다
 # (2026-11-11 실측). docs/gotchas.md 참고.
-export E2E_BASE_URL="${E2E_BASE_URL:-http://localhost:8088}"
+VERIFY_DB=growthhub_verify
+API_PORT=18187
+ROUTER_PORT=18188
+export E2E_BASE_URL="http://localhost:$ROUTER_PORT"
 PUBLIC_URL="${SEEDS_PUBLIC_URL:-https://seeds.harvester.kr}"
 export E2E_ADMIN_EMAIL="$ADMIN_EMAIL"
 export E2E_ADMIN_PASSWORD="$ADMIN_PASSWORD"
@@ -63,11 +75,55 @@ check_public() {
   echo "/ 와 $bundle 둘 다 받음"
 }
 
+# ── 사본 환경 ──────────────────────────────────────────────────────────────
+PSQL=(docker exec -i seeds_growthhub_pg psql -U growthhub -v ON_ERROR_STOP=1)
+UPLOADS="$(mktemp -d /tmp/seeds-verify-uploads.XXXX)"
+port_pid() { ss -ltnp | grep ":$1 " | grep -oP 'pid=\K[0-9]+' | head -1; }
+teardown() {
+  for port in "$API_PORT" "$ROUTER_PORT"; do
+    pid="$(port_pid "$port" || true)"; [ -n "$pid" ] && kill "$pid" 2>/dev/null
+  done
+  "${PSQL[@]}" -d postgres -qc "DROP DATABASE IF EXISTS $VERIFY_DB" >/dev/null 2>&1
+  rm -rf "$UPLOADS" /tmp/seeds-verify-router.mjs
+}
+trap teardown EXIT
+teardown_ports_only() { for port in "$API_PORT" "$ROUTER_PORT"; do pid="$(port_pid "$port" || true)"; [ -n "$pid" ] && kill "$pid" 2>/dev/null; done; sleep 1; }
+
+setup_copy() {
+  teardown_ports_only
+  "${PSQL[@]}" -d postgres -qc "DROP DATABASE IF EXISTS $VERIFY_DB" -c "CREATE DATABASE $VERIFY_DB" || return 1
+  docker exec seeds_growthhub_pg pg_dump -U growthhub growthhub | "${PSQL[@]}" -q -d "$VERIFY_DB" >/dev/null || return 1
+  local url="${DATABASE_URL%/*}/$VERIFY_DB"
+  (cd "$REPO/lib/db" && DATABASE_URL="$url" pnpm run migrate 2>&1 | tail -1) || return 1
+  # 알림은 끈다 — 사본에서 생긴 일이 운영 Discord 로 가면 안 된다.
+  ( unset SEEDS_DISCORD_WEBHOOK_URL
+    DATABASE_URL="$url" PORT="$API_PORT" HOST=127.0.0.1 UPLOAD_DIR="$UPLOADS" \
+      nohup node --enable-source-maps "$REPO/artifacts/api-server/dist/index.mjs" >"$UPLOADS/api.log" 2>&1 & )
+  sed -e "s|^const ROOT = .*|const ROOT = \"$REPO/artifacts/seeds/dist/public\";|" \
+      -e "s|port: 8087|port: $API_PORT|" "$REPO/ops/router.mjs" > /tmp/seeds-verify-router.mjs
+  ( ROUTER_PORT="$ROUTER_PORT" nohup node /tmp/seeds-verify-router.mjs >"$UPLOADS/router.log" 2>&1 & )
+  for _ in $(seq 1 30); do
+    curl -fs -o /dev/null "http://localhost:$ROUTER_PORT/api/healthz" && return 0
+    sleep 1
+  done
+  echo "임시 API 가 30초 안에 안 떴다:"; tail -5 "$UPLOADS/api.log"; return 1
+}
+
 cd "$REPO/e2e"
 fail=0
 {
   echo "════════════════════════════════════════════════════════"
   echo "검증 시작  $(date '+%Y-%m-%d %H:%M:%S')"
+
+  echo "── 사본 환경 (운영 DB 덤프 → $VERIFY_DB, API :$API_PORT, 라우터 :$ROUTER_PORT) ──"
+  if ! setup_copy; then
+    echo "[setup] ← 실패. 브라우저 검증을 건너뛴다"
+    exit 1
+  fi
+  if ! node fixtures.mjs 2>&1; then
+    echo "[fixtures] ← 실패. 브라우저 검증을 건너뛴다"
+    exit 1
+  fi
 
   for s in run stories routes; do
     echo
