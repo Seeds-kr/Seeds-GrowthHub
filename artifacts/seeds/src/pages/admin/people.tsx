@@ -1,606 +1,582 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  api,
-  PEOPLE_KINDS,
-  PEOPLE_KIND_LABEL,
-  type PeopleKind,
-  type PeopleProfile,
-} from "@/lib/mvp3-api";
-import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAdminMe } from "@workspace/api-client-react";
+import { Link } from "wouter";
+import { api, ApiError, type PeopleKind, type PeopleProfile } from "@/lib/mvp3-api";
+import { OPS_ROLE_LABELS, hasOpsRole, type OpsRoleCode } from "@/lib/admin-nav";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { PhotoField } from "@/components/PhotoField";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
+import { Loader2, Search } from "lucide-react";
 
-type FormState = {
-  kind: PeopleKind;
+/**
+ * 사람 — 운영진·멘토·학생 계정과 공개 프로필을 한 곳에서 다룬다.
+ *
+ * 전에는 네 화면에 흩어져 있었다: 사용자(계정·권한), 사람들 프로필(공개 사이트),
+ * 역할 & 권한(설명만), 평가 담당자(멘토 계정 + 배정 수). 한 사람의 일을 하려면 화면을
+ * 오가야 했고, "역할 & 권한" 은 저장하는 것이 없었다(2026-12-05 사용자 지적).
+ * 이제 목록에서 사람을 누르면 계정·권한·공개 프로필·평가를 한 패널에서 고친다.
+ *
+ * 서버 경로는 그대로다(/admin/users · /admin/people · create-account · activation-token).
+ * 계정·권한을 바꾸는 것은 서버가 '시스템/데이터' 권한으로 막으므로 화면도 같은 기준으로 감춘다.
+ */
+
+type AdminUser = {
+  id: number;
   name: string;
-  roleTitle: string;
-  affiliation: string;
-  bio: string;
-  photoUrl: string;
-  phone: string;
-  tagsCsv: string;
-  displayOrder: number;
-  isPublic: boolean;
+  email: string;
+  role: "admin" | "mentor" | "student";
+  extraRoles: string[];
+  opsRoles: string[];
+  isActive: boolean;
+  assignedCount: number;
+  completedCount: number;
 };
 
-const blank = (kind: PeopleKind): FormState => ({
-  kind,
-  name: "",
-  roleTitle: "",
-  affiliation: "",
-  bio: "",
-  photoUrl: "",
-  phone: "",
-  tagsCsv: "",
-  displayOrder: 0,
-  isPublic: false,
-});
+type Person = { key: string; user: AdminUser | null; profile: PeopleProfile | null };
+type Filter = "all" | "admin" | "mentor" | "student" | "profile_only";
+
+const OPS_ROLE_ORDER: OpsRoleCode[] = ["program_lead", "ops", "recruiting", "finance", "growth", "community", "system"];
+/** 각 권한이 여는 메뉴. 예전 "역할 & 권한" 화면의 설명을 체크박스 옆으로 옮겼다. */
+const OPS_ROLE_HINT: Record<OpsRoleCode, string> = {
+  program_lead: "전체 접근. 다른 모든 권한을 포함합니다.",
+  ops: "회의 · 작업 · 행사 · 운영 문서",
+  recruiting: "모집 공고 · 지원서 · 평가 배정 · 면접 · 합격 결정",
+  finance: "재정 · 정산 · 증빙",
+  growth: "프로젝트 · 활동기록 · 피드백",
+  community: "공지 · 사람 디렉터리 · 사이트 콘텐츠",
+  system: "계정 만들기 · 권한 바꾸기 · 감사 로그",
+};
+const ROLE_LABEL: Record<string, string> = { admin: "운영진", mentor: "멘토", student: "학생" };
+const KIND_FOR_ROLE: Record<string, PeopleKind> = { admin: "staff", mentor: "mentor", student: "member" };
+const errText = (e: unknown) => (e instanceof ApiError && (e.data as any)?.error ? String((e.data as any).error) : (e as Error)?.message ?? "실패");
 
 export default function AdminPeople() {
-  const qc = useQueryClient();
-  const [kind, setKind] = useState<PeopleKind>("mentor");
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<PeopleProfile | null>(null);
-  const [form, setForm] = useState<FormState>(blank("mentor"));
+  const { data: me } = useAdminMe();
+  const canAccount = hasOpsRole(me?.opsRoles, "system");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin-people", kind],
-    queryFn: () =>
-      api<{ items: PeopleProfile[] }>(`/admin/people?kind=${kind}`),
-  });
+  const users = useQuery({ queryKey: ["admin", "users"], queryFn: () => api<{ items: AdminUser[] }>("/admin/users") });
+  const profiles = useQuery({ queryKey: ["admin-people"], queryFn: () => api<{ items: PeopleProfile[] }>("/admin/people") });
 
-  const save = useMutation({
-    mutationFn: () => {
-      const payload = {
-        kind: form.kind,
-        name: form.name.trim(),
-        roleTitle: form.roleTitle.trim() || null,
-        affiliation: form.affiliation.trim() || null,
-        bio: form.bio.trim() || null,
-        photoUrl: form.photoUrl.trim() || null,
-        phone: form.phone.trim() || null,
-        tags: form.tagsCsv
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        displayOrder: Number.isFinite(form.displayOrder) ? form.displayOrder : 0,
-        isPublic: form.isPublic,
-      };
-      return editing
-        ? api(`/admin/people/${editing.id}`, { method: "PATCH", body: payload })
-        : api(`/admin/people`, { method: "POST", body: payload });
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-people"] });
-      setOpen(false);
-      setEditing(null);
-      toast({ title: "저장됨" });
-    },
-    onError: (e: any) =>
-      toast({
-        title: "실패",
-        description: e?.data?.error ?? e.message,
-        variant: "destructive",
-      }),
-  });
+  const people = useMemo<Person[]>(() => {
+    const ps = profiles.data?.items ?? [];
+    const byUser = new Map(ps.filter((p) => p.userId).map((p) => [p.userId!, p]));
+    const withAccount = (users.data?.items ?? []).map((u) => ({ key: `u${u.id}`, user: u, profile: byUser.get(u.id) ?? null }));
+    const linked = new Set(withAccount.map((x) => x.user.id));
+    const profileOnly = ps.filter((p) => !p.userId || !linked.has(p.userId)).map((p) => ({ key: `p${p.id}`, user: null, profile: p }));
+    return [...withAccount, ...profileOnly];
+  }, [users.data, profiles.data]);
 
-  const del = useMutation({
-    mutationFn: (id: number) =>
-      api(`/admin/people/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-people"] }),
-  });
+  const counts = useMemo(() => {
+    const c = { all: people.length, admin: 0, mentor: 0, student: 0, profile_only: 0 };
+    for (const p of people) {
+      if (!p.user) c.profile_only++;
+      else c[p.user.role]++;
+    }
+    return c;
+  }, [people]);
 
-  const togglePublic = useMutation({
-    mutationFn: ({ id, isPublic }: { id: number; isPublic: boolean }) =>
-      api(`/admin/people/${id}`, { method: "PATCH", body: { isPublic } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-people"] }),
-  });
-
-
-  // 프로필과 로그인 계정은 별개다. 계정이 없으면 프로젝트 배정도 로그인도 안 되는데,
-  // 그동안 화면 두 개(/admin/users → /admin/people)를 오가야 했다.
-  const [accountTarget, setAccountTarget] = useState<PeopleProfile | null>(null);
-  const [accountEmail, setAccountEmail] = useState("");
-  const [activation, setActivation] = useState<{ name: string; path: string } | null>(null);
-
-  const createAccount = useMutation({
-    mutationFn: (vars: { id: number; email: string }) =>
-      api<{ activationPath: string }>(`/admin/people/${vars.id}/create-account`, {
-        method: "POST",
-        body: { email: vars.email },
-      }),
-    onSuccess: (res, vars) => {
-      qc.invalidateQueries({ queryKey: ["admin-people"] });
-      // 비밀번호는 본인이 정한다. 관리자에게는 전달할 링크만 준다.
-      setActivation({
-        name: accountTarget?.name ?? "",
-        path: res.activationPath,
-      });
-      setAccountTarget(null);
-      setAccountEmail("");
-      void vars;
-    },
-    onError: (e: any) =>
-      toast({
-        title: "계정 생성 실패",
-        description: e?.data?.error ?? e.message,
-        variant: "destructive",
-      }),
-  });
-
-
-  function openCreate() {
-    setEditing(null);
-    setForm(blank(kind));
-    setOpen(true);
-  }
-  function openEdit(p: PeopleProfile) {
-    setEditing(p);
-    setForm({
-      kind: p.kind,
-      name: p.name,
-      roleTitle: p.roleTitle ?? "",
-      affiliation: p.affiliation ?? "",
-      bio: p.bio ?? "",
-      photoUrl: p.photoUrl ?? "",
-      phone: p.phone ?? "",
-      tagsCsv: p.tags.join(", "),
-      displayOrder: p.displayOrder,
-      isPublic: p.isPublic,
+  const shown = useMemo(() => {
+    const lo = q.trim().toLowerCase();
+    return people.filter((p) => {
+      if (filter === "profile_only" ? p.user : filter !== "all" && p.user?.role !== filter) return false;
+      if (!lo) return true;
+      const name = (p.user?.name ?? p.profile?.name ?? "").toLowerCase();
+      return name.includes(lo) || (p.user?.email ?? "").toLowerCase().includes(lo) || (p.profile?.affiliation ?? "").toLowerCase().includes(lo);
     });
-    setOpen(true);
-  }
+  }, [people, filter, q]);
+
+  const selected = people.find((p) => p.key === selectedKey) ?? null;
+  const loading = users.isLoading || profiles.isLoading;
+
+  const FILTERS: [Filter, string][] = [
+    ["all", "전체"], ["admin", "운영진"], ["mentor", "멘토"], ["student", "학생"], ["profile_only", "계정 없는 프로필"],
+  ];
 
   return (
     <>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold">사람들</h1>
-        <Button className="" onClick={openCreate}>
-          + 새 항목 ({PEOPLE_KIND_LABEL[kind]})
-        </Button>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-serif font-bold">사람</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            계정·운영진 권한·공개 프로필·평가 배정을 여기서 함께 관리합니다. 사람을 누르면 오른쪽에서 고칩니다.
+            학생 계정은 모집 공고 → 합격 → 학생 전환으로 만들어집니다.
+          </p>
+        </div>
+        <Button onClick={() => setAdding(true)} data-testid="button-add-person">+ 사람 추가</Button>
       </div>
 
-      <div className="flex gap-2 mb-4 border-b border-border">
-        {PEOPLE_KINDS.map((k) => (
-          <button
-            key={k}
-            onClick={() => setKind(k)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              k === kind
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-primary"
-            }`}
-          >
-            {PEOPLE_KIND_LABEL[k]}
-          </button>
-        ))}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1 rounded-md border bg-card p-1" role="tablist">
+          {FILTERS.map(([k, label]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={filter === k}
+              onClick={() => setFilter(k)}
+              className={`rounded px-3 py-1.5 text-sm ${filter === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+              data-testid={`filter-${k}`}
+            >
+              {label} <span className="tabular-nums opacity-70">{counts[k]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="relative ml-auto w-full sm:w-64">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input className="pl-9" placeholder="이름·이메일·소속 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
       </div>
 
-      <div className="rounded-lg bg-card border border-border elev-1">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-16">순서</TableHead>
-              <TableHead>이름</TableHead>
-              <TableHead>직함</TableHead>
-              <TableHead>소속</TableHead>
-              <TableHead>태그</TableHead>
-              <TableHead className="w-24">공개</TableHead>
-              <TableHead className="w-40"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center">
-                  <Loader2 className="animate-spin mx-auto" />
-                </TableCell>
-              </TableRow>
-            ) : !data || data.items.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} className="p-0">
-                <EmptyState title="항목이 없습니다." />
-              </TableCell>
-              </TableRow>
-            ) : (
-              data.items.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell className="text-muted-foreground">
-                    {p.displayOrder}
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {p.name}
-                    {/* 프로필과 로그인 계정은 별개다. mentor-seed.ts가 넣는
-                        멘토 프로필은 userId가 비어 있어, 여기서는 멘토가
-                        보이는데 정작 프로젝트에 배정할 수도 로그인할 수도 없다.
-                        그 상태가 화면 어디에도 드러나지 않아 원인을 찾기 어려웠다. */}
-                    {p.userId == null && p.kind !== "member" ? (
-                      <button
-                        type="button"
-                        onClick={() => setAccountTarget(p)}
-                        className="ml-2 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:border-primary hover:text-primary"
-                        title="로그인 계정이 없어 프로젝트 배정·로그인이 불가합니다. 눌러서 계정을 만들고 연결합니다."
-                        data-testid={`btn-create-account-${p.id}`}
-                      >
-                        계정 미연결 · 만들기
+      {loading ? (
+        <Loader2 className="mx-auto animate-spin" />
+      ) : shown.length === 0 ? (
+        <div className="rounded-lg border bg-card"><EmptyState title="조건에 맞는 사람이 없습니다." /></div>
+      ) : (
+        <div className="relative overflow-x-auto rounded-lg border bg-card">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/30 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2 font-medium">이름</th>
+                <th className="px-3 py-2 font-medium">구분</th>
+                <th className="px-3 py-2 font-medium">운영진 권한</th>
+                <th className="px-3 py-2 font-medium">평가 배정·완료</th>
+                <th className="px-3 py-2 font-medium">공개 프로필</th>
+                <th className="px-3 py-2 font-medium">상태</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p) => {
+                const u = p.user;
+                const name = u?.name ?? p.profile?.name ?? "";
+                return (
+                  <tr
+                    key={p.key}
+                    className="cursor-pointer border-t hover:bg-muted/40"
+                    onClick={() => setSelectedKey(p.key)}
+                    data-testid={`person-row-${p.key}`}
+                  >
+                    <td className="px-3 py-2.5">
+                      <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={(e) => { e.stopPropagation(); setSelectedKey(p.key); }}>
+                        {name}
                       </button>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {p.roleTitle ?? "-"}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {p.affiliation ?? "-"}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {p.tags.length > 0 ? p.tags.join(", ") : "-"}
-                  </TableCell>
-                  <TableCell>
-                    <Switch
-                      checked={p.isPublic}
-                      onCheckedChange={(v) =>
-                        togglePublic.mutate({ id: p.id, isPublic: v })
-                      }
-                    />
-                  </TableCell>
-                  <TableCell className="space-x-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className=""
-                      onClick={() => openEdit(p)}
-                    >
-                      수정
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className=""
-                      onClick={() => {
-                        if (confirm("삭제?")) del.mutate(p.id);
-                      }}
-                    >
-                      삭제
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? "프로필 수정" : "새 프로필"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <Label className="text-xs">분류</Label>
-              <Select
-                value={form.kind}
-                onValueChange={(v) =>
-                  setForm({ ...form, kind: v as PeopleKind })
-                }
-              >
-                <SelectTrigger className="">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PEOPLE_KINDS.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {PEOPLE_KIND_LABEL[k]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="text-xs">이름</Label>
-              <Input
-                className=""
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs">직함 / 직책</Label>
-                <Input
-                  className=""
-                  placeholder="예: 시니어 엔지니어, 3기 학생"
-                  value={form.roleTitle}
-                  onChange={(e) =>
-                    setForm({ ...form, roleTitle: e.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <Label className="text-xs">소속</Label>
-                <Input
-                  className=""
-                  placeholder="예: ABC회사, OO대학교"
-                  value={form.affiliation}
-                  onChange={(e) =>
-                    setForm({ ...form, affiliation: e.target.value })
-                  }
-                />
-              </div>
-            </div>
-            {/* 새로 만드는 중이면 아직 프로필 id 가 없어 올릴 대상이 없다.
-                그때는 주소만 받고, 저장한 뒤 다시 열면 올리기가 열린다. */}
-            {editing ? (
-              <PhotoField
-                value={form.photoUrl}
-                name={form.name}
-                uploadPath={`/admin/people/${editing.id}/photo`}
-                onChange={(photoUrl) => setForm({ ...form, photoUrl })}
-              />
-            ) : (
-              <div>
-                <Label className="text-xs">사진 URL</Label>
-                <Input
-                  className=""
-                  placeholder="https://..."
-                  value={form.photoUrl}
-                  onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
-                />
-                <p className="mt-1 text-xs text-muted-foreground">
-                  파일 올리기는 저장한 뒤 이 창을 다시 열면 쓸 수 있습니다.
-                </p>
-              </div>
-            )}
-            <div>
-              <Label className="text-xs">전화번호 (로그인 회원에게만 표시)</Label>
-              <Input
-                className=""
-                placeholder="010-0000-0000"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              />
-            </div>
-            <div>
-              <Label className="text-xs">소개</Label>
-              <Textarea
-                className="min-h-[120px]"
-                maxLength={5000}
-                value={form.bio}
-                onChange={(e) => setForm({ ...form, bio: e.target.value })}
-              />
-            </div>
-            <div>
-              <Label className="text-xs">태그 (쉼표로 구분)</Label>
-              <Input
-                className=""
-                placeholder="예: 백엔드, 디자인, 창업"
-                value={form.tagsCsv}
-                onChange={(e) =>
-                  setForm({ ...form, tagsCsv: e.target.value })
-                }
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3 items-end">
-              <div>
-                <Label className="text-xs">표시 순서 (작을수록 먼저)</Label>
-                <Input
-                  type="number"
-                  className=""
-                  value={form.displayOrder}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      displayOrder: Number(e.target.value),
-                    })
-                  }
-                />
-              </div>
-              <div className="flex items-center gap-2 pb-2">
-                <Switch
-                  checked={form.isPublic}
-                  onCheckedChange={(v) => setForm({ ...form, isPublic: v })}
-                />
-                <Label className="text-sm">공개</Label>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className=""
-              onClick={() => setOpen(false)}
-            >
-              취소
-            </Button>
-            <Button
-              className=""
-              disabled={!form.name || save.isPending}
-              onClick={() => save.mutate()}
-            >
-              저장
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-
-      {/* 계정 생성 — 비밀번호를 관리자가 정하지 않는다. 비활성 계정 + 활성화
-          링크로 만들고 본인이 첫 로그인 때 정한다(학생 전환과 같은 방식). */}
-      <Dialog
-        open={accountTarget !== null}
-        onOpenChange={(o) => {
-          if (!o) {
-            setAccountTarget(null);
-            setAccountEmail("");
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{accountTarget?.name} — 로그인 계정 만들기</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              프로필만으로는 프로젝트에 배정하거나 로그인할 수 없습니다. 계정을
-              만들면 이 프로필에 자동으로 연결됩니다.
-            </p>
-            <div>
-              <Label htmlFor="acct-email">이메일 *</Label>
-              <Input
-                id="acct-email"
-                type="email"
-                value={accountEmail}
-                onChange={(e) => setAccountEmail(e.target.value)}
-                placeholder="mentor@example.com"
-              />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              비밀번호는 설정하지 않습니다. 계정은 비활성 상태로 만들어지고 본인이
-              활성화 링크로 직접 정합니다.
-            </p>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAccountTarget(null)}>
-              취소
-            </Button>
-            <Button
-              disabled={!accountEmail.trim() || createAccount.isPending}
-              onClick={() =>
-                accountTarget &&
-                createAccount.mutate({
-                  id: accountTarget.id,
-                  email: accountEmail.trim(),
-                })
-              }
-              data-testid="btn-confirm-create-account"
-            >
-              {createAccount.isPending ? (
-                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-              ) : null}
-              계정 만들기
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* 활성화 링크는 지금만 보인다 — 서버는 해시만 저장한다. */}
-      <Dialog
-        open={activation !== null}
-        onOpenChange={(o) => !o && setActivation(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>계정이 생성되었습니다</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <p className="text-sm">
-              <strong>{activation?.name}</strong> 님에게 아래 활성화 링크를
-              전달하세요. 본인이 비밀번호를 정하면 로그인과 프로젝트 배정이
-              가능해집니다.
-            </p>
-            <code className="block break-all rounded bg-muted p-3 text-xs">
-              {typeof window !== "undefined" ? window.location.origin : ""}
-              {activation?.path}
-            </code>
-            <p className="text-xs text-muted-foreground">
-              이 링크는 <strong>지금만 확인할 수 있습니다.</strong> 서버는 해시만
-              저장하므로 창을 닫으면 다시 볼 수 없고, 필요하면 사용자 화면에서
-              다시 발급해야 합니다.
-            </p>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                const url =
-                  (typeof window !== "undefined" ? window.location.origin : "") +
-                  (activation?.path ?? "");
-                navigator.clipboard?.writeText(url).then(
-                  () => toast({ title: "링크를 복사했습니다." }),
-                  () => toast({ title: "복사 실패", variant: "destructive" }),
+                      <div className="text-xs text-muted-foreground">{u?.email ?? p.profile?.affiliation ?? ""}</div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {u ? <Badge variant="outline">{ROLE_LABEL[u.role]}</Badge> : <span className="text-muted-foreground">프로필만</span>}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex flex-wrap gap-1">
+                        {(u?.opsRoles ?? []).map((r) => <Badge key={r} variant="secondary">{OPS_ROLE_LABELS[r as OpsRoleCode] ?? r}</Badge>)}
+                        {u?.role === "admin" && !u.opsRoles.length ? <span className="text-xs text-muted-foreground">없음</span> : null}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 tabular-nums">{u && u.role !== "student" ? `${u.assignedCount} · ${u.completedCount}` : "—"}</td>
+                    <td className="px-3 py-2.5">{p.profile ? (p.profile.isPublic ? "공개" : "비공개") : <span className="text-muted-foreground">없음</span>}</td>
+                    <td className="px-3 py-2.5">
+                      {!u ? <span className="text-muted-foreground">계정 없음</span> : u.isActive ? "활성" : <span className="text-muted-foreground">비활성</span>}
+                    </td>
+                  </tr>
                 );
-              }}
-            >
-              링크 복사
-            </Button>
-            <Button onClick={() => setActivation(null)}>확인</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <PersonSheet person={selected} canAccount={canAccount} onClose={() => setSelectedKey(null)} />
+      <AddPersonDialog open={adding} canAccount={canAccount} onClose={() => setAdding(false)} />
     </>
   );
 }
 
-// ---------- AI avatar dialog ----------
+/* ───────────────────────── 한 사람 패널 ───────────────────────── */
 
-
-const SELECT_AUTO = "__auto__";
-
-function AvatarSelect<V extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: "" | V;
-  options: { value: V; label: string }[];
-  onChange: (v: "" | V) => void;
-}) {
+function PersonSheet({ person, canAccount, onClose }: { person: Person | null; canAccount: boolean; onClose: () => void }) {
+  const u = person?.user ?? null;
+  const name = u?.name ?? person?.profile?.name ?? "";
   return (
-    <div>
-      <Label className="text-xs">{label}</Label>
-      <Select
-        value={value === "" ? SELECT_AUTO : value}
-        onValueChange={(v) =>
-          onChange(v === SELECT_AUTO ? "" : (v as V))
-        }
-      >
-        <SelectTrigger className="">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={SELECT_AUTO}>자동 (이름 기반)</SelectItem>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <Sheet open={!!person} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl" data-testid="person-sheet">
+        {person ? (
+          <>
+            <SheetHeader>
+              <SheetTitle>{name}</SheetTitle>
+              <SheetDescription>
+                {u ? `${ROLE_LABEL[u.role]} · ${u.email}` : "로그인 계정이 없는 공개 프로필"}
+              </SheetDescription>
+            </SheetHeader>
+            <div className="mt-6 space-y-8">
+              <AccountSection person={person} canAccount={canAccount} />
+              {u?.role === "admin" ? <OpsRolesSection user={u} canAccount={canAccount} /> : null}
+              <ProfileSection person={person} />
+              {u && u.role !== "student" ? (
+                <Section title="평가">
+                  <p className="text-sm">배정 <strong className="tabular-nums">{u.assignedCount}</strong>건 · 완료 <strong className="tabular-nums">{u.completedCount}</strong>건</p>
+                  <p className="text-sm text-muted-foreground">
+                    활성 운영진·멘토는 누구나 평가자로 배정할 수 있습니다. 배정은 <Link href="/admin/applications" className="underline">지원서</Link> 상세에서 합니다.
+                  </p>
+                </Section>
+              ) : null}
+              {u?.role === "student" ? (
+                <Section title="학생 활동">
+                  <p className="text-sm text-muted-foreground">기수·출석·과제·리포트는 <Link href="/admin/students" className="underline">학생 관리</Link>에서 봅니다.</p>
+                </Section>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h3 className="border-b pb-1.5 text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function ActivationLink({ path, onClose }: { path: string | null; onClose: () => void }) {
+  const url = path ? `${window.location.origin}${path}` : "";
+  return (
+    <Dialog open={!!path} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>로그인 링크가 만들어졌습니다</DialogTitle>
+          <DialogDescription>
+            이 링크를 본인에게 전달하세요. 링크를 열면 본인이 비밀번호를 정하고 로그인합니다. 메일은 자동으로 가지 않습니다.
+          </DialogDescription>
+        </DialogHeader>
+        <Input readOnly value={url} onFocus={(e) => e.currentTarget.select()} data-testid="activation-link" />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(url); toast({ title: "복사했습니다" }); }}>복사</Button>
+          <Button onClick={onClose}>닫기</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AccountSection({ person, canAccount }: { person: Person; canAccount: boolean }) {
+  const qc = useQueryClient();
+  const u = person.user;
+  const [link, setLink] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["admin", "users"] }); qc.invalidateQueries({ queryKey: ["admin-people"] }); };
+
+  const setActive = useMutation({
+    mutationFn: (isActive: boolean) => api(`/admin/users/${u!.id}`, { method: "PATCH", body: { isActive } }),
+    onSuccess: (_d, v) => { refresh(); toast({ title: v ? "활성화했습니다" : "비활성화했습니다" }); },
+    onError: (e) => toast({ title: "실패", description: errText(e), variant: "destructive" }),
+  });
+  const resetLink = useMutation({
+    mutationFn: () => api<{ activationPath: string }>(`/admin/users/${u!.id}/activation-token`, { method: "POST" }),
+    onSuccess: (r) => setLink(r.activationPath),
+    onError: (e) => toast({ title: "실패", description: errText(e), variant: "destructive" }),
+  });
+  const createAccount = useMutation({
+    mutationFn: () => api<{ activationPath: string }>(`/admin/people/${person.profile!.id}/create-account`, { method: "POST", body: { email: email.trim() } }),
+    onSuccess: (r) => { refresh(); setEmail(""); setLink(r.activationPath); },
+    onError: (e) => toast({ title: "계정 만들기 실패", description: errText(e), variant: "destructive" }),
+  });
+
+  return (
+    <Section title="계정">
+      {u ? (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-medium">로그인 허용</div>
+              <div className="text-xs text-muted-foreground">끄면 로그인할 수 없습니다. 기록은 남습니다.</div>
+            </div>
+            <Switch checked={u.isActive} disabled={!canAccount || setActive.isPending} onCheckedChange={(v) => setActive.mutate(v)} aria-label="로그인 허용" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" disabled={resetLink.isPending} onClick={() => resetLink.mutate()} data-testid="button-reset-link">
+              비밀번호 재설정 링크 만들기
+            </Button>
+            <span className="text-xs text-muted-foreground">비밀번호를 잊었을 때 — 링크로 본인이 새로 정합니다.</span>
+          </div>
+        </>
+      ) : person.profile ? (
+        canAccount ? (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">로그인 계정이 없어 프로젝트 배정·평가·로그인을 할 수 없습니다. 이메일을 넣으면 계정을 만들고 로그인 링크를 줍니다.</p>
+            <div className="flex gap-2">
+              <Input type="email" placeholder="이메일" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Button disabled={!email.trim() || createAccount.isPending} onClick={() => createAccount.mutate()} data-testid="button-create-account">계정 만들기</Button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">로그인 계정이 없습니다. 계정은 '시스템/데이터' 권한이 있는 운영진이 만듭니다.</p>
+        )
+      ) : null}
+      {!canAccount && u ? <p className="text-xs text-muted-foreground">계정 상태와 권한은 '시스템/데이터' 권한이 있어야 바꿀 수 있습니다.</p> : null}
+      <ActivationLink path={link} onClose={() => setLink(null)} />
+    </Section>
+  );
+}
+
+function OpsRolesSection({ user, canAccount }: { user: AdminUser; canAccount: boolean }) {
+  const qc = useQueryClient();
+  const [selected, setSelected] = useState<string[]>(user.opsRoles);
+  useEffect(() => setSelected(user.opsRoles), [user]);
+  const dirty = [...selected].sort().join() !== [...user.opsRoles].sort().join();
+  const save = useMutation({
+    mutationFn: () => api(`/admin/users/${user.id}`, { method: "PATCH", body: { opsRoles: selected } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "users"] }); toast({ title: "권한을 저장했습니다" }); },
+    // 409 = 마지막 총괄을 빼려 함. 서버 문구를 그대로 보인다.
+    onError: (e) => toast({ title: "저장하지 못했습니다", description: errText(e), variant: "destructive" }),
+  });
+  return (
+    <Section title="운영진 권한">
+      <div className="space-y-1.5">
+        {OPS_ROLE_ORDER.map((code) => (
+          <label key={code} className="flex cursor-pointer items-start gap-3 rounded border p-2.5 hover:bg-muted/40">
+            <Checkbox
+              checked={selected.includes(code)}
+              disabled={!canAccount}
+              onCheckedChange={() => setSelected((s) => (s.includes(code) ? s.filter((c) => c !== code) : [...s, code]))}
+              className="mt-0.5"
+              data-testid={`ops-role-${code}`}
+            />
+            <span>
+              <span className="block text-sm font-medium">{OPS_ROLE_LABELS[code]}</span>
+              <span className="block text-xs text-muted-foreground">{OPS_ROLE_HINT[code]}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {canAccount ? (
+        <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()} data-testid="button-save-ops-roles">권한 저장</Button>
+      ) : null}
+    </Section>
+  );
+}
+
+type ProfileForm = { name: string; roleTitle: string; affiliation: string; bio: string; photoUrl: string; phone: string; tags: string; displayOrder: number; isPublic: boolean };
+const toForm = (p: PeopleProfile | null, fallbackName: string): ProfileForm => ({
+  name: p?.name ?? fallbackName,
+  roleTitle: p?.roleTitle ?? "",
+  affiliation: p?.affiliation ?? "",
+  bio: p?.bio ?? "",
+  photoUrl: p?.photoUrl ?? "",
+  phone: p?.phone ?? "",
+  tags: (p?.tags ?? []).join(", "),
+  displayOrder: p?.displayOrder ?? 0,
+  isPublic: p?.isPublic ?? false,
+});
+
+function ProfileSection({ person }: { person: Person }) {
+  const qc = useQueryClient();
+  const p = person.profile;
+  const u = person.user;
+  const [form, setForm] = useState<ProfileForm>(toForm(p, u?.name ?? ""));
+  const [creating, setCreating] = useState(false);
+  useEffect(() => { setForm(toForm(person.profile, person.user?.name ?? "")); setCreating(false); }, [person.key, person.profile, person.user]);
+
+  const body = () => ({
+    name: form.name.trim(),
+    roleTitle: form.roleTitle.trim() || null,
+    affiliation: form.affiliation.trim() || null,
+    bio: form.bio.trim() || null,
+    photoUrl: form.photoUrl.trim() || null,
+    phone: form.phone.trim() || null,
+    tags: form.tags.split(",").map((s) => s.trim()).filter(Boolean),
+    displayOrder: Number.isFinite(form.displayOrder) ? form.displayOrder : 0,
+    isPublic: form.isPublic,
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["admin-people"] });
+  const save = useMutation({
+    mutationFn: () =>
+      p
+        ? api(`/admin/people/${p.id}`, { method: "PATCH", body: body() })
+        : api(`/admin/people`, { method: "POST", body: { ...body(), kind: KIND_FOR_ROLE[u!.role], userId: u!.id } }),
+    onSuccess: () => { refresh(); toast({ title: "프로필을 저장했습니다" }); },
+    onError: (e) => toast({ title: "실패", description: errText(e), variant: "destructive" }),
+  });
+  const remove = useMutation({
+    mutationFn: () => api(`/admin/people/${p!.id}`, { method: "DELETE" }),
+    onSuccess: () => { refresh(); toast({ title: "프로필을 지웠습니다" }); },
+    onError: (e) => toast({ title: "실패", description: errText(e), variant: "destructive" }),
+  });
+
+  if (!p && !creating) {
+    return (
+      <Section title="공개 프로필">
+        <p className="text-sm text-muted-foreground">공개 사이트 '사람들' 에 보일 프로필이 없습니다.</p>
+        {u ? <Button size="sm" variant="outline" onClick={() => setCreating(true)} data-testid="button-create-profile">공개 프로필 만들기</Button> : null}
+      </Section>
+    );
+  }
+  const field = (k: keyof ProfileForm, label: string, opts: { area?: boolean; placeholder?: string } = {}) => (
+    <div className="space-y-1">
+      <Label htmlFor={`pf-${k}`} className="text-xs">{label}</Label>
+      {opts.area ? (
+        <Textarea id={`pf-${k}`} rows={4} value={String(form[k])} placeholder={opts.placeholder} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+      ) : (
+        <Input id={`pf-${k}`} value={String(form[k])} placeholder={opts.placeholder} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+      )}
+    </div>
+  );
+  return (
+    <Section title="공개 프로필">
+      <div className="flex items-center justify-between gap-3 rounded border p-2.5">
+        <div>
+          <div className="text-sm font-medium">공개 사이트에 보이기</div>
+          <div className="text-xs text-muted-foreground">끄면 운영진 화면에만 남습니다.</div>
+        </div>
+        <Switch checked={form.isPublic} onCheckedChange={(v) => setForm({ ...form, isPublic: v })} aria-label="공개 사이트에 보이기" data-testid="switch-profile-public" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("name", "이름")}
+        {field("roleTitle", "직함", { placeholder: "예: 백엔드 멘토" })}
+        {field("affiliation", "소속", { placeholder: "예: OO컴퍼니" })}
+        {field("phone", "연락처 (회원에게만 보임)")}
+      </div>
+      {field("bio", "소개", { area: true })}
+      <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+        {field("tags", "태그 (쉼표로 구분)")}
+        <div className="space-y-1">
+          <Label htmlFor="pf-order" className="text-xs">표시 순서</Label>
+          <Input id="pf-order" type="number" value={form.displayOrder} onChange={(e) => setForm({ ...form, displayOrder: Number(e.target.value) })} />
+        </div>
+      </div>
+      {field("photoUrl", "사진 주소 (선택)")}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={!form.name.trim() || save.isPending} onClick={() => save.mutate()} data-testid="button-save-profile">프로필 저장</Button>
+        {p ? (
+          <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => { if (confirm("공개 프로필을 지울까요? 계정은 그대로 남습니다.")) remove.mutate(); }}>
+            프로필 삭제
+          </Button>
+        ) : null}
+      </div>
+    </Section>
+  );
+}
+
+/* ───────────────────────── 사람 추가 ───────────────────────── */
+
+function AddPersonDialog({ open, canAccount, onClose }: { open: boolean; canAccount: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<"admin" | "mentor">("mentor");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [withAccount, setWithAccount] = useState(canAccount);
+  const [ops, setOps] = useState<string[]>([]);
+  const [isPublic, setIsPublic] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+  useEffect(() => { if (open) { setKind("mentor"); setName(""); setEmail(""); setWithAccount(canAccount); setOps([]); setIsPublic(false); } }, [open, canAccount]);
+
+  const add = useMutation({
+    mutationFn: async () => {
+      // 프로필을 먼저 만들고 거기서 계정을 만든다 — 기존 "프로필 → 계정 만들기" 길과 같다.
+      const profile = await api<PeopleProfile>(`/admin/people`, {
+        method: "POST",
+        body: { kind: kind === "admin" ? "staff" : "mentor", name: name.trim(), isPublic, tags: [], displayOrder: 0 },
+      });
+      if (!withAccount) return null;
+      const acct = await api<{ activationPath: string; userId?: number }>(`/admin/people/${profile.id}/create-account`, {
+        method: "POST",
+        body: { email: email.trim(), role: kind },
+      });
+      if (kind === "admin" && ops.length && acct.userId) {
+        await api(`/admin/users/${acct.userId}`, { method: "PATCH", body: { opsRoles: ops } });
+      }
+      return acct.activationPath;
+    },
+    onSuccess: (path) => {
+      qc.invalidateQueries({ queryKey: ["admin", "users"] });
+      qc.invalidateQueries({ queryKey: ["admin-people"] });
+      onClose();
+      if (path) setLink(path); else toast({ title: "프로필을 추가했습니다" });
+    },
+    onError: (e) => toast({ title: "추가하지 못했습니다", description: errText(e), variant: "destructive" }),
+  });
+
+  const valid = name.trim() && (!withAccount || /.+@.+\..+/.test(email.trim()));
+  return (
+    <>
+      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>사람 추가</DialogTitle>
+            <DialogDescription>운영진·멘토를 추가합니다. 학생은 모집 공고 → 합격 → 학생 전환으로 추가됩니다.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>구분</Label>
+                <Select value={kind} onValueChange={(v) => setKind(v as "admin" | "mentor")}>
+                  <SelectTrigger data-testid="add-person-kind"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mentor">멘토</SelectItem>
+                    <SelectItem value="admin">운영진</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="add-name">이름</Label>
+                <Input id="add-name" value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox checked={withAccount} disabled={!canAccount} onCheckedChange={(v) => setWithAccount(!!v)} className="mt-0.5" />
+              <span>
+                로그인 계정도 만들기
+                <span className="block text-xs text-muted-foreground">
+                  {canAccount ? "끄면 공개 프로필만 만듭니다(예: 아직 합류 전인 멘토)." : "계정은 '시스템/데이터' 권한이 있어야 만들 수 있어 공개 프로필만 만듭니다."}
+                </span>
+              </span>
+            </label>
+            {withAccount ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="add-email">이메일</Label>
+                <Input id="add-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <p className="text-xs text-muted-foreground">비밀번호는 본인이 로그인 링크로 정합니다.</p>
+              </div>
+            ) : null}
+            {withAccount && kind === "admin" ? (
+              <div className="space-y-1.5">
+                <Label>운영진 권한</Label>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {OPS_ROLE_ORDER.map((code) => (
+                    <label key={code} className="flex items-center gap-2 text-sm" title={OPS_ROLE_HINT[code]}>
+                      <Checkbox checked={ops.includes(code)} onCheckedChange={() => setOps((s) => (s.includes(code) ? s.filter((c) => c !== code) : [...s, code]))} />
+                      {OPS_ROLE_LABELS[code]}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={isPublic} onCheckedChange={(v) => setIsPublic(!!v)} />
+              공개 사이트 '사람들' 에 바로 보이기
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>취소</Button>
+            <Button disabled={!valid || add.isPending} onClick={() => add.mutate()} data-testid="button-add-person-save">추가</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ActivationLink path={link} onClose={() => setLink(null)} />
+    </>
+  );
+}
