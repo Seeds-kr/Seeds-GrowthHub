@@ -36,9 +36,9 @@ session · assignment · project · feedback · manual
 | 사건 | `sourceType` | 누가 남긴 것인가 |
 |---|---|---|
 | 과제 제출 | `assignment` | 학생 |
-| 산출물 등록 | `project` | 학생 |
-| 회고 작성 | `project` | 학생 |
-| 팀 회의록 작성 | `project` | 학생 |
+| 산출물 등록 | `artifact` | 학생 |
+| 회고 작성 | `reflection` | 학생 |
+| 팀 회의록 작성 | `team_meeting` | 학생 |
 | 출석 기록 | `session` | 운영진이 찍지만 학생이 그 자리에 있었다 |
 
 **기록하지 않는 것:**
@@ -100,6 +100,30 @@ flowchart LR
 
 과제 제출도 같다 — 다시 제출하면 갱신이지 새 사건이 아니다.
 
+**그래서 한 `sourceType` 에 두 표의 번호를 섞으면 안 된다.** 처음에는 산출물·회고·팀 회의록을
+모두 `project` 로 넣었는데, 그러면 같은 학생의 회고 7번과 산출물 7번이 같은 사건으로 판정돼
+뒤의 것이 조용히 빠진다. 2026-12-01 에 `reflection`·`team_meeting`·`artifact` 로 나눴고,
+기존 줄은 `drizzle/0005` 가 옮겼다(그때까지 실제로 겹친 줄은 0건). `project` 는 운영진이 손으로
+고른 기록 때문에 남아 있다.
+
+### 원본 링크
+
+학생 타임라인 API(`GET /student/timeline`)가 줄마다 `link` 를 싣고 화면은 그것을 링크로 그린다.
+주소는 서버가 만든다(`api-server/src/lib/activity.ts` `timelineLinks`) — 팀 회의록은 그 회의록이
+어느 프로젝트·스터디 것인지 회의록 표를 봐야 알기 때문이다. 권한은 판단하지 않는다. 도착한
+화면이 원래 하던 대로 막는다.
+
+| 유형 | 가는 곳 |
+|---|---|
+| `assignment` | `/student/assignments/:id` |
+| `session` | `/student/sessions` (학생 쪽 모임 상세가 없다) |
+| `reflection` | `/student/reflections` |
+| `artifact` | `/student/artifacts` |
+| `team_meeting` | `/student/projects/:id` 또는 `/student/studies/:id`. **원본이 지워졌으면 없음** |
+| `project`·`feedback`·`manual` | 없음 — 원본을 특정할 수 없다 |
+
+운영진 화면(학생 타임라인·리포트)에는 아직 링크를 달지 않았다. 유형 이름표만 새 이름으로 보인다.
+
 ---
 
 ## 4. 미결
@@ -108,5 +132,6 @@ flowchart LR
 |---|---|
 | 이미 쌓인 과거 데이터의 소급 기록 | 실사용 후. 지금은 로컬 외에 데이터가 없다 |
 | `skill_tags` 자동 부착 | 역량 체계가 확정된 뒤([00 §8](00-target-state.md)) |
-| 스터디 활동의 `sourceType` | `project`로 뭉뚱그리고 있다. 스터디가 실제로 돌기 시작하면 나눌지 결정 |
-| 타임라인에서 원본으로 가는 링크 | `sourceId`는 저장하고 있으나 화면이 아직 안 쓴다 |
+| ~~스터디 활동의 `sourceType`~~ | 해소(2026-12-01) — 회의록·산출물은 프로젝트·스터디 구분 없이 `team_meeting`·`artifact` 이고, 링크가 소속을 찾아 간다 |
+| ~~타임라인에서 원본으로 가는 링크~~ | 학생 타임라인은 해소(2026-12-01, 위 「원본 링크」). 운영진 화면은 미결 |
+| 원본이 지워진 기록 | 회의록·산출물을 지워도 타임라인 줄은 남는다(링크만 사라진다). 남길지 지울지 미정 — ADR-013 이 "생성만 기록" 이라 지금은 남긴다 |

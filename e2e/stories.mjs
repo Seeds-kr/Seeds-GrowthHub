@@ -785,6 +785,23 @@ console.log("\n── 학생 ─────────────────
       if (!back.ok()) throw new Error(`재조회 ${back.status()}`);
       if ((await back.json()).title !== title) throw new Error("제목이 다르게 저장됨");
 
+      // 타임라인에 제 유형·제 링크로 남는가. 2026-12-01 전에는 회고·회의록·산출물이
+      // 모두 `project` 로 들어가 번호가 겹치면 기록이 조용히 빠졌고 링크도 없었다.
+      // 기록은 응답 뒤에 비동기로 쓰이므로(recordActivity) 잠깐 기다려 본다.
+      let line = null;
+      for (let i = 0; i < 6 && !line; i++) {
+        if (i) await p.waitForTimeout(500);
+        const tl = await api("/student/timeline");
+        if (!tl.ok()) throw new Error(`타임라인 ${tl.status()}`);
+        line = (await tl.json()).items.find(
+          (r) => r.sourceType === "team_meeting" && r.sourceId === id,
+        );
+      }
+      if (!line) throw new Error("회의록이 타임라인에 team_meeting 으로 남지 않음");
+      if (line.link !== `/student/projects/${projectId}`) {
+        throw new Error(`타임라인 링크가 ${line.link} (기대 /student/projects/${projectId})`);
+      }
+
       // 없는 팀에 쓰려 하면 막히는가.
       const ghost = await api("/student/team-meetings", {
         method: "POST",
@@ -828,7 +845,7 @@ console.log("\n── 학생 ─────────────────
       const ops = await api("/admin/meetings");
       if (ops.ok()) throw new Error(`학생이 운영진 회의록을 읽음 (${ops.status()})`);
 
-      return `작성·재조회·태그·참여자 확인 · 목록 ${teams.length}건 · 외부인 ${stranger.status()} · 운영진 회의록 ${ops.status()}`;
+      return `작성·재조회·타임라인 링크·태그·참여자 확인 · 목록 ${teams.length}건 · 외부인 ${stranger.status()} · 운영진 회의록 ${ops.status()}`;
     } finally {
       await api(`/student/team-meetings/${id}`, { method: "DELETE" }).catch(() => {});
     }

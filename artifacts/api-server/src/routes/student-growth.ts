@@ -400,7 +400,7 @@ router.post("/student/reflections", requireStudent, async (req, res) => {
   // 읽는 자리라 본문이 섞이면 그 보장이 옆문으로 뚫린다.
   void recordActivity({
     studentId: student.id,
-    sourceType: "project",
+    sourceType: "reflection",
     sourceId: row.id,
     title: "회고 작성",
   });
