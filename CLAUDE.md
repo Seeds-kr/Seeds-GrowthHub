@@ -28,6 +28,10 @@ bash ops/verify.sh          # 화면 · 스토리 33개 · 전 라우트. 진입
 bash ops/verify-restore.sh  # 백업이 정말 복원되는지 (라이브 안 건드림)
 ```
 
+검증은 **운영 DB 사본**(매번 덤프 → `growthhub_verify`, 임시 API :18187·라우터 :18188)에서 돈다.
+픽스처 계정·팀은 `e2e/fixtures.mjs` 가 사본에 만들고, 끝나면 사본째 지운다 — 운영 화면에는
+검증 흔적이 남지 않는다. 브랜치 시험: 작업 트리에서 빌드한 뒤 `REPO=<트리> bash ops/verify.sh`.
+
 **`node e2e/stories.mjs` 를 직접 돌리지 않는다.** `E2E_ADMIN_*` 이 없어 운영진
 스토리가 통째로 BLOCK 되고, 제품이 멀쩡한데 회귀처럼 보인다(gotchas 참고).
 
