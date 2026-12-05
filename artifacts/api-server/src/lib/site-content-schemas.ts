@@ -14,7 +14,9 @@ const homeSchema = z.object({
   stats: z.object({
     eyebrow: z.string(),
     title: z.string(),
-    items: z.array(z.object({ value: z.string(), label: z.string() })),
+    since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD"),
+    baseProjects: z.number().int().min(0),
+    baseMembers: z.number().int().min(0),
   }),
   about: z.object({
     eyebrow: z.string(),

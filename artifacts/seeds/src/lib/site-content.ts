@@ -29,7 +29,8 @@ export type HomeContent = {
     secondaryCtaLabel: string;
     secondaryCtaHref: string;
   };
-  stats: { eyebrow: string; title: string; items: { value: string; label: string }[] };
+  /** 숫자는 화면이 계산한다(home.tsx). since=시작일(YYYY-MM-DD), base*=이 시스템 이전 "0차" 수. */
+  stats: { eyebrow: string; title: string; since: string; baseProjects: number; baseMembers: number };
   about: { eyebrow: string; title: string; body: string; ctaLabel: string; ctaHref: string };
   projects: {
     eyebrow: string;
@@ -92,12 +93,9 @@ export const HOME_DEFAULT: HomeContent = {
   stats: {
     eyebrow: "BY THE NUMBERS",
     title: "숫자로 보는 Seeds",
-    items: [
-      { value: "3년+", label: "운영 기간" },
-      { value: "20+", label: "운영 프로젝트" },
-      { value: "96명", label: "멘토·운영진·회원" },
-      { value: "10개월", label: "프로젝트 주기" },
-    ],
+    since: "2022-11-18",
+    baseProjects: 40,
+    baseMembers: 103,
   },
   about: {
     eyebrow: "ABOUT SEEDS",
@@ -287,13 +285,34 @@ function isShapeCompatible(value: unknown, ref: unknown): boolean {
   return typeof value === typeof ref;
 }
 
+/**
+ * 맨 위 칸(hero·stats·about…)마다 따로 맞춰 본다. 한 칸 모양이 안 맞으면 그 칸만 기본값을
+ * 쓴다. 전에는 통째로 비교해서, 한 칸 구조를 바꾸면(2026-12-05 stats) 운영진이 고친
+ * 나머지 문구까지 전부 기본값으로 돌아갔다.
+ */
+function mergeBySection<T>(fetched: T, fallback: T): T {
+  if (isShapeCompatible(fetched, fallback)) return fetched;
+  if (
+    fallback === null || typeof fallback !== "object" || Array.isArray(fallback) ||
+    fetched === null || typeof fetched !== "object" || Array.isArray(fetched)
+  ) {
+    return fallback;
+  }
+  const out: Record<string, unknown> = { ...(fallback as Record<string, unknown>) };
+  for (const [k, ref] of Object.entries(fallback as Record<string, unknown>)) {
+    const v = (fetched as Record<string, unknown>)[k];
+    if (isShapeCompatible(v, ref)) out[k] = v;
+  }
+  return out as T;
+}
+
 export function useSiteContent<T>(key: SiteContentKey, fallback: T) {
   const q = useQuery({
     queryKey: ["site-content", key],
     queryFn: () => api<SiteContentRow>(`/site-content/${encodeURIComponent(key)}`),
   });
   const fetched = q.data?.value as T | undefined;
-  const value = fetched !== undefined && isShapeCompatible(fetched, fallback) ? fetched : fallback;
+  const value = fetched === undefined ? fallback : mergeBySection(fetched, fallback);
   return { value, isLoading: q.isLoading, isError: q.isError };
 }
 

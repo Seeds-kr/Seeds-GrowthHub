@@ -2,6 +2,8 @@ import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { useSiteContent, HOME_DEFAULT } from "@/lib/site-content";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/mvp3-api";
 import { ArrowRight } from "lucide-react";
 import { PHOTOS, WORKS } from "@/assets/photos";
 import { LiquidBackdrop } from "@/components/LiquidBackdrop";
@@ -29,6 +31,7 @@ import { SurfaceCard } from "@/components/SurfaceCard";
  */
 export default function Home() {
   const { value: c } = useSiteContent("page.home", HOME_DEFAULT);
+  const statItems = useStatItems(c.stats);
   return (
     <PublicLayout>
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
@@ -105,11 +108,12 @@ export default function Home() {
               {c.stats.title}
             </h2>
           </Reveal>
-          <Stagger className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-4">
-            {c.stats.items.map((s, i) => (
-              <StaggerItem key={i} className="bg-card p-8 text-center">
+          <Stagger className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
+            {statItems.map((s) => (
+              <StaggerItem key={s.label} className="bg-card p-8 text-center">
                 <div className="mb-2 font-serif text-4xl font-bold tabular-nums text-primary md:text-5xl">
-                  <CountUp value={s.value} />
+                  {/* key 로 값이 바뀌면 다시 세게 한다. 처음엔 0차 값만, 공개 통계가 오면 합계. */}
+                  <CountUp key={s.value} value={s.value} />
                 </div>
                 <div className="text-sm text-muted-foreground">{s.label}</div>
               </StaggerItem>
@@ -273,4 +277,33 @@ export default function Home() {
       </section>
     </PublicLayout>
   );
+}
+
+/** 서울 날짜로 since 부터 오늘까지 며칠째인지. 시작일이 1일째다. */
+export function daysSince(since: string, now: Date = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(since);
+  if (!m) return null;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now); // YYYY-MM-DD
+  const [ty, tm, td] = today.split("-").map(Number);
+  const diff = (Date.UTC(ty, tm - 1, td) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86_400_000;
+  return diff >= 0 ? diff + 1 : null;
+}
+
+/**
+ * "숫자로 보는 Seeds" 세 칸. 0차 값(사이트 콘텐츠) + 이 시스템이 센 수(/api/public/stats).
+ * 통계를 못 받아도 0차 값은 보인다 — 공개 첫 화면이 API 하나에 막히지 않게.
+ */
+function useStatItems(stats: typeof HOME_DEFAULT.stats) {
+  const live = useQuery({
+    queryKey: ["public-stats"],
+    queryFn: () => api<{ projects: number; members: number }>("/public/stats"),
+    staleTime: 5 * 60_000,
+  });
+  const days = daysSince(stats.since);
+  const fmt = (n: number) => n.toLocaleString("ko-KR");
+  return [
+    ...(days !== null ? [{ value: `${fmt(days)}일`, label: "운영 기간" }] : []),
+    { value: `${fmt(stats.baseProjects + (live.data?.projects ?? 0))}개`, label: "운영 프로젝트" },
+    { value: `${fmt(stats.baseMembers + (live.data?.members ?? 0))}명`, label: "전체 회원" },
+  ];
 }
