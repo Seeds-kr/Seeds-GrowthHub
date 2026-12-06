@@ -664,7 +664,7 @@ console.log("\n── 운영진 ────────────────
     await p.locator("#title").fill("주행 화면 회의");
     await p.getByTestId("btn-save-meeting").click();
     await p.waitForURL(new RegExp(`/admin/ops-projects/${proj.id}$`), { timeout: 10000 });
-    await p.waitForLoadState("networkidle");
+    await p.getByTestId("op-meetings").getByText("주행 화면 회의").waitFor({ timeout: 5000 }).catch(() => {});
     const listed = await p.getByTestId("op-meetings").innerText();
     if (!listed.includes("주행 화면 회의") || !listed.includes("주행 킥오프")) throw new Error(`프로젝트 화면 회의 목록: ${listed.replace(/\s+/g, " ").slice(0, 120)}`);
     return "회의·문서 연결 → 프로젝트에 모임 · 액션 아이템 = 프로젝트 할 일 · 없는 프로젝트 400 · 연결 풀기 · 화면 '+ 회의' → 프로젝트 골라진 채 저장 → 돌아와 목록에 보임";

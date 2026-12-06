@@ -155,9 +155,11 @@ export default function AdminMeetingsPage() {
       }
       setOpen(false);
       // 운영 프로젝트에서 왔으면 그리로 돌려보낸다 — 거기 회의 목록에 방금 것이 보인다.
+      // 돌아가기 전에 그 프로젝트를 새로 받아 둔다 — 아니면 앞서 본 목록(방금 회의 없음)이 잠깐 보인다.
       if (fromProject) {
-        qc.invalidateQueries({ queryKey: ["admin-ops-project"] });
-        setLocation(`/admin/ops-projects/${fromProject}`);
+        void qc
+          .invalidateQueries({ queryKey: ["admin-ops-project"], refetchType: "all" })
+          .finally(() => setLocation(`/admin/ops-projects/${fromProject}`));
       }
       setForm(blankForm());
     },
