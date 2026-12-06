@@ -509,7 +509,10 @@ console.log("\n── 운영진 ────────────────
     // 면접 진출·합격·전환도 0 이 아닌 값으로 한 번 본다 — 하위 쿼리가 엉뚱한 id 와 비교해도
     // 0 끼리는 맞아 보인다(gotchas: drizzle 하위 쿼리). 이 지원서를 면접 단계로, 합격, 학생 전환.
     const appId = applied.j.id;
-    await api(`/admin/applications/${appId}`, { method: "PATCH", data: { applicationStatus: "interview" } });
+    // 실제 길대로 면접을 잡는다 — 결과를 정하면 단계가 '결과 확정' 으로 덮이므로, 면접 진출은
+    // 면접 기록으로 세어져야 한다.
+    const iv = await api(`/admin/applications/${appId}/interview`, { method: "PUT", data: { scheduledAt: "2027-01-20T10:00:00+09:00", status: "scheduled" } });
+    if (iv.status >= 300) throw new Error(`면접 잡기 ${iv.status}`);
     await api(`/admin/applications/${appId}/final-decision`, { method: "PATCH", data: { finalDecision: "accepted", reason: "주행" } });
     const conv = await api(`/admin/applications/${appId}/convert-to-student`, { method: "POST", data: { password: `Story-${Date.now()}!` } });
     if (conv.status !== 201) throw new Error(`학생 전환 ${conv.status}`);

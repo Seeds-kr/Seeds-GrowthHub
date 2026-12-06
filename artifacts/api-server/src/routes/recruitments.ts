@@ -8,6 +8,7 @@ import {
   studentsTable,
   cohortsTable,
   interviewsTable,
+  evaluationAssignmentsTable,
   isAccepting,
   REFERRAL_SOURCES,
   RECRUITMENT_KINDS,
@@ -103,7 +104,12 @@ router.get("/admin/recruitments/:id/funnel", requireRecruiting, async (req, res)
     .select({
       source: applicationsTable.referralSource,
       total: sql<number>`count(*)::int`,
-      interviewed: sql<number>`count(*) filter (where ${applicationsTable.applicationStatus} in ('interview','interview_scheduled','interview_completed') or exists (select 1 from ${interviewsTable} i where i.application_id = "applications"."id"))::int`,
+      // 면접 진출 = 면접이 잡혔거나 끝났다 · 면접 단계 평가가 배정됐다 · 단계가 면접 이후다.
+      // 단계만 보면 안 된다 — 결과를 정하면 단계가 'final_decision_made' 로 덮여, 면접을 본
+      // 합격자가 빠진다(2026-12-06 O12 가 잡음).
+      interviewed: sql<number>`count(*) filter (where ${applicationsTable.applicationStatus} in ('interview','interview_scheduled','interview_completed')
+        or exists (select 1 from ${interviewsTable} i where i.application_id = "applications"."id" and i.status in ('scheduled','completed','no_show'))
+        or exists (select 1 from ${evaluationAssignmentsTable} e where e.application_id = "applications"."id" and e.stage = 'interview'))::int`,
       accepted: sql<number>`count(*) filter (where ${applicationsTable.finalDecision} = 'accepted')::int`,
       converted: sql<number>`count(*) filter (where exists (select 1 from ${studentsTable} s where s.application_id = "applications"."id"))::int`,
     })
