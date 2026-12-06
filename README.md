@@ -19,7 +19,7 @@ Scope:
 
 `ops/router.mjs`(`127.0.0.1:8088`)가 `/api/*` 는 API 서버(`:8087`)로,
 나머지는 `artifacts/seeds/dist/public` 의 정적 파일로 보낸다. 공개 주소
-`seeds.harvester.kr` 는 Cloudflare 터널로만 나간다 — 서비스 포트는 전부 루프백이다.
+`seedsgrow.org`(대표, 2026-12-06~)·`seeds.harvester.kr`(옛 주소 → 대표로 넘김) 는 Cloudflare 터널로만 나간다 — 서비스 포트는 전부 루프백이다.
 
 ## Routes (web)
 

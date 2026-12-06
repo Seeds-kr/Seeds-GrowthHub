@@ -8,7 +8,7 @@ import { chromium } from "playwright";
  * 박제된다 — 실제로는 멀쩡한 페이지가 텅 빈 것처럼 보인다.
  */
 const OUT = "/tmp/claude-1000/-home-harvester/1e97ac80-7549-41a7-9bcd-96a3e6df83f5/scratchpad/flat";
-const BASE = process.env.BASE ?? "https://seeds.harvester.kr";
+const BASE = process.env.BASE ?? "https://seedsgrow.org";
 const PAGES = process.argv[2]
   ? process.argv[2].split(",").map((p) => [p.replace(/\W+/g, "") || "home", p])
   : [["program", "/program"], ["recruit", "/recruit"], ["faq", "/faq"]];

@@ -1,4 +1,4 @@
-# 프리뷰 인프라 — seeds.harvester.kr
+# 인프라 — seedsgrow.org (옛 주소 seeds.harvester.kr)
 
 이 문서는 **프리뷰 환경**을 다룬다. 프로덕션이 아니고, 데이터도 손으로 심은 것이 섞여 있다.
 다만 "재부팅하면 사라지는" 상태는 벗어났다.
@@ -8,7 +8,7 @@
 서버 접속 방법은 레포 밖 운영 안내에 있다(이 레포는 공개다).
 
 ```
-인터넷 ── Cloudflare ── 공용 터널 ──> router(127.0.0.1:8088) ──/api──> api-server(127.0.0.1:8087)
+인터넷 ── Cloudflare ── 터널(seeds-growthhub · 옛 주소는 공용) ──> router(127.0.0.1:8088) ──/api──> api-server(127.0.0.1:8087)
                                           └──────────────────> seeds/dist/public (SPA)
                                                                         │
                                                     seeds_growthhub_pg (127.0.0.1:5434)
@@ -16,9 +16,15 @@
 
 - **router** 는 `ops/router.mjs` 다. 유닛은 `~/seeds-preview/router.mjs` 를 실행하는데, 그건
   레포 파일로 가는 심볼릭 링크다. 고친 뒤에는 `seeds-router` 를 재시작해야 반영된다.
-- **터널** 은 Seeds 전용이 아니다. 송도서버의 다른 서비스와 같이 쓰는 공용 cloudflared 가
-  `seeds.harvester.kr` 를 router 로 보낸다. 그래서 Seeds 쪽에는 터널 유닛이 없다.
-  메인 서버 시절의 Seeds 전용 터널(`seeds-preview`)은 Cloudflare 계정에 꺼진 채 남아 있다.
+- **터널은 둘이다(2026-12-06~).**
+  - **대표 `seedsgrow.org`·`www.seedsgrow.org`** — 동아리 Cloudflare 계정(Seedsgrow)의 Seeds 전용 터널
+    `seeds-growthhub`. 송도서버 컨테이너 `tunnel_seeds_cloudflared`(`~/apps/_tunnel_seeds`, 토큰은 그 폴더의
+    `tunnel.env`). ingress 는 원격 설정 — 두 주소 → `http://localhost:8088`. 도메인 등록은 호스팅케이알,
+    네임서버는 Cloudflare.
+  - **옛 주소 `seeds.harvester.kr`** — harvester 계정의 공용 터널이 그대로 router 로 보낸다. router 가
+    대표 주소로 넘긴다(301/308, `ops/router.mjs`). `www` 도 같은 방식으로 넘긴다.
+  - 메인 서버 시절의 Seeds 전용 터널(`seeds-preview`)은 harvester 계정에 꺼진 채 남아 있다.
+- 앱 설정 `APP_BASE_URL`(알림 속 링크)·`SEEDS_PUBLIC_URL`(새벽 점검이 보는 공개 주소)은 `https://seedsgrow.org`.
 - 전부 `127.0.0.1` 에만 바인딩한다. 송도서버는 사설 IP 뒤에 있지만, `0.0.0.0` 으로 열면
   같은 망에서 Cloudflare 를 우회해 API·DB 를 직접 때릴 수 있다. 바깥 노출은 터널만 한다.
 

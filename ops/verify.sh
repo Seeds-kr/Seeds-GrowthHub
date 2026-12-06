@@ -37,7 +37,7 @@ VERIFY_DB=growthhub_verify
 API_PORT=18187
 ROUTER_PORT=18188
 export E2E_BASE_URL="http://localhost:$ROUTER_PORT"
-PUBLIC_URL="${SEEDS_PUBLIC_URL:-https://seeds.harvester.kr}"
+PUBLIC_URL="${SEEDS_PUBLIC_URL:-https://seedsgrow.org}"
 export E2E_ADMIN_EMAIL="$ADMIN_EMAIL"
 export E2E_ADMIN_PASSWORD="$ADMIN_PASSWORD"
 
