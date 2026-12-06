@@ -12,7 +12,49 @@
          약속한 "폰에서 내용 전부 읽힘"과도 어긋난다. 초기 커밋부터 있었고 근거는
          어디에도 없었다. 확대를 막아서 얻는 것은 없다. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Seeds</title>
+    <!-- 검색·링크 미리보기. 페이지마다 다른 제목·설명·canonical 은 운영 라우터
+         (ops/router.mjs)가 src/lib/seo-pages.json 을 읽어 이 태그들의 값을 바꿔 끼운다.
+         여기 값은 기본값이다. 태그 모양(속성 순서)을 바꾸면 라우터의 치환이 빗나가니
+         같이 고친다. -->
+    <title>Seeds 시즈 — 학생 개발자 IT 연합동아리</title>
+    <meta name="description" content="Seeds(시즈)는 현업 10년차 이상 멘토와 SW마에스트로 출신 운영진이 함께하는 대학생·학생 개발자 IT 연합동아리입니다. 10개월 팀 프로젝트로 기획부터 배포까지 경험하고 포트폴리오를 만듭니다." />
+    <meta name="keywords" content="Seeds, 시즈, seedsgrow, Seeds 동아리, IT동아리, 개발 동아리, 코딩 동아리, 연합동아리, 대학생 연합동아리, 대학생 포트폴리오, 개발자 포트폴리오, 학생 개발자, SW마에스트로" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Seeds" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content="Seeds 시즈 — 학생 개발자 IT 연합동아리" />
+    <meta property="og:description" content="Seeds(시즈)는 현업 10년차 이상 멘토와 SW마에스트로 출신 운영진이 함께하는 대학생·학생 개발자 IT 연합동아리입니다. 10개월 팀 프로젝트로 기획부터 배포까지 경험하고 포트폴리오를 만듭니다." />
+    <meta property="og:image" content="https://seedsgrow.org/opengraph.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://seedsgrow.org/#org",
+            "name": "Seeds",
+            "alternateName": ["시즈", "Seeds 시즈", "Seeds 동아리", "seedsgrow", "Seeds GrowthHub"],
+            "url": "https://seedsgrow.org/",
+            "logo": "https://seedsgrow.org/favicon-512.png",
+            "email": "seeds.code@gmail.com",
+            "foundingDate": "2022-11-18",
+            "description": "현업 10년차 이상 멘토와 SW마에스트로 출신 운영진이 함께하는 학생 개발자 IT 연합동아리"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://seedsgrow.org/#website",
+            "name": "Seeds",
+            "alternateName": ["시즈", "seedsgrow"],
+            "url": "https://seedsgrow.org/",
+            "inLanguage": "ko-KR",
+            "publisher": { "@id": "https://seedsgrow.org/#org" }
+          }
+        ]
+      }
+    </script>
     <!-- 파비콘. 32px 에서 "seeds" 워드마크는 읽히지 않으므로 새싹 마크만 쓴다.
          (이전에는 주황색 둥근 사각형 플레이스홀더가 걸려 있었다.) -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -44,6 +86,9 @@
     </script>
   </head>
   <body>
+    <!-- 라우터가 공개 페이지마다 이 안에 그 페이지의 요약(h1·문단·메뉴 링크)을 넣는다.
+         자바스크립트를 실행하지 않는 검색 로봇(네이버 등)도 내용을 읽게 하려는 것이고,
+         화면이 뜨면(createRoot) 통째로 바뀐다. -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

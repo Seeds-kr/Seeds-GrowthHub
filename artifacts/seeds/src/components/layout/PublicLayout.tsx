@@ -7,7 +7,7 @@ import { Magnetic } from "@/lib/motion";
 import { BrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CursorGlow } from "@/components/CursorGlow";
-import { useDocumentTitle } from "@/lib/document-title";
+import { publicPageTitle, useExactDocumentTitle } from "@/lib/document-title";
 import { useAdminMe, getAdminMeQueryKey } from "@workspace/api-client-react";
 import { effectiveRoles, pickRedirectFor } from "./RoleSwitcher";
 
@@ -48,8 +48,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
     { label: "FAQ", href: "/faq" },
   ];
 
-  // 홈은 접미어만 남긴다 — "Seeds · Seeds" 가 되지 않게.
-  useDocumentTitle(navItems.find((i) => i.href === location)?.label ?? null);
+  // 검색 결과에 그대로 쓰이는 제목이라 라우터와 같은 출처(seo-pages.json)를 쓴다.
+  // 사람 상세는 데이터를 받은 뒤 페이지가 스스로 정한다(person-detail.tsx).
+  useExactDocumentTitle(
+    /^\/people\/[^/]+\/[^/]+$/.test(location) ? null : publicPageTitle(location),
+  );
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background text-foreground">
