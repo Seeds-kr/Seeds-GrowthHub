@@ -162,6 +162,31 @@ fail=0
 # 종료코드(PIPESTATUS[1])는 보지 않는다 — 로그를 못 써도 검증 결과는 검증 결과다.
 fail="${PIPESTATUS[0]}"
 
+# ── 실패 알림 (2026-12-06 사용자 결정: 실패할 때만) ───────────────────────────
+# SEEDS_VERIFY_WEBHOOK_URL(Discord 웹후크)이 있을 때만 보낸다 — 없으면 조용하다.
+# 앱의 SEEDS_DISCORD_WEBHOOK_URL(동아리 운영 알림)과 일부러 따로 둔다: 기술 점검 실패가
+# 동아리 채널에 뜨면 안 된다. 실패한 날마다 한 번, 그리고 실패 뒤 처음 통과한 날 "다시 통과" 한 번.
+notify_verify() {
+  local url="${SEEDS_VERIFY_WEBHOOK_URL:-}" state="$HOME/seeds-preview/verify.last" prev run msg
+  prev="$(cat "$state" 2>/dev/null || echo pass)"
+  if [ "$fail" = 0 ]; then echo pass > "$state"; else echo fail > "$state"; fi
+  [ -n "$url" ] || return 0
+  if [ "$fail" = 0 ]; then
+    [ "$prev" = fail ] || return 0
+    msg="✅ Seeds 새벽 점검 다시 통과 ($(date '+%m-%d %H:%M'))"
+  else
+    # 이번 회차 로그만(마지막 '검증 시작' 부터)에서 실패 줄을 뽑는다.
+    run="$(awk '/검증 시작/{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}' "$LOG")"
+    msg="❌ Seeds 새벽 점검 실패 ($(date '+%m-%d %H:%M'))
+$(printf '%b' "$run" | grep -E '^FAIL|← 실패|\[setup\]|\[fixtures\] ←|BLOCK  ' | head -12)
+로그: 송도서버 ~/seeds-preview/verify.log"
+  fi
+  # 메시지를 JSON 으로 감싸는 데 node 를 쓴다(이미 검증에 쓰는 것) — 따옴표·줄바꿈을 안전하게.
+  MSG="$msg" node -e 'process.stdout.write(JSON.stringify({content: process.env.MSG.slice(0, 1900)}))' |
+    curl -fsS -m 15 -H 'content-type: application/json' --data-binary @- "$url" >/dev/null 2>&1 || true
+}
+notify_verify
+
 # 로그가 무한정 자라지 않게 최근 2000줄만 남긴다.
 tail -n 2000 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 exit "$fail"
