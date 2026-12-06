@@ -74,6 +74,14 @@ export default function AdminTasksPage() {
   const qc = useQueryClient();
   const [filterStatus, setFilterStatus] = useState<string>("");
   const [filterAssignee, setFilterAssignee] = useState<string>("");
+  // 운영 프로젝트 화면의 "작업 보드에서 보기" 가 ?projectId= 로 넘겨준다(설계 09).
+  const [filterProject, setFilterProject] = useState<string>(
+    () => new URLSearchParams(window.location.search).get("projectId") ?? "",
+  );
+  const { data: projects } = useQuery({
+    queryKey: ["admin-ops-projects"],
+    queryFn: () => api<{ items: { id: number; title: string; status: string }[] }>("/admin/ops-projects"),
+  });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(blankForm());
 
@@ -87,8 +95,8 @@ export default function AdminTasksPage() {
   >(null);
 
   const queryKey = useMemo(
-    () => ["admin-ops-tasks", filterStatus, filterAssignee] as const,
-    [filterStatus, filterAssignee],
+    () => ["admin-ops-tasks", filterStatus, filterAssignee, filterProject] as const,
+    [filterStatus, filterAssignee, filterProject],
   );
 
   const { data, isLoading } = useQuery({
@@ -97,6 +105,7 @@ export default function AdminTasksPage() {
       const qs = new URLSearchParams();
       if (filterStatus) qs.set("status", filterStatus);
       if (filterAssignee) qs.set("assigneeId", filterAssignee);
+      if (filterProject) qs.set("projectId", filterProject);
       const s = qs.toString();
       return api<{ items: OpsTask[] }>(`/admin/ops-tasks${s ? `?${s}` : ""}`);
     },
@@ -218,6 +227,20 @@ export default function AdminTasksPage() {
                 <SelectItem key={s} value={s}>
                   {OPS_TASK_STATUS_LABEL[s]}
                 </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label className="text-xs">운영 프로젝트</Label>
+          <Select value={filterProject || "_all"} onValueChange={(v) => setFilterProject(v === "_all" ? "" : v)}>
+            <SelectTrigger className="w-48 h-9" data-testid="filter-ops-project">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all">전체</SelectItem>
+              {projects?.items.filter((x) => x.status !== "archived").map((x) => (
+                <SelectItem key={x.id} value={String(x.id)}>{x.title}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -376,6 +399,16 @@ export default function AdminTasksPage() {
                           </span>
                         ) : null}
                       </div>
+                      {t.projectTitle && t.projectId ? (
+                        <Link
+                          href={`/admin/ops-projects/${t.projectId}`}
+                          className="block text-[10px] text-primary hover:underline truncate"
+                          draggable={false}
+                          data-testid={`task-project-${t.id}`}
+                        >
+                          ▸ {t.projectTitle}
+                        </Link>
+                      ) : null}
                       {t.sourceMeetingTitle && t.sourceMeetingId ? (
                         <Link
                           href={`/admin/meetings/${t.sourceMeetingId}`}

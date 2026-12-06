@@ -25,7 +25,7 @@ Scope:
 
 Public (Korean UI): `/`, `/about`, `/program`, `/faq`, `/recruit`, `/apply`, `/apply/success`, `/people` (탭 멘토/운영진/학생, 레거시 `/mentors`·`/staff`·`/members` 동일 페이지로 진입 시 탭 자동 선택, 탭 전환 시 URL `replace` 동기화), `/activate/:token` (no layout).
 
-Admin (`role=admin`): `/admin/login`, `/admin`, `/admin/recruitments` (모집 공고, 설계 08), `/admin/applications[/:id]`, `/admin/students[/:id]`, `/admin/cohorts`, `/admin/programs`, `/admin/sessions[/:id/attendance]`, `/admin/assignments[/:id]`, `/admin/announcements`, `/admin/people` (nav "사람" — accounts, ops roles, public profiles and evaluation counts in one place; `/admin/users`·`/admin/roles`·`/admin/evaluators` redirect here), `/admin/site-content`, `/admin/activity-records`, `/admin/projects[/:id]`, `/admin/artifacts`, `/admin/feedback`, `/admin/tags`, `/admin/students/:id/timeline`, `/admin/students/:id/report`, `/admin/cohorts/:id/summary`.
+Admin (`role=admin`): `/admin/login`, `/admin`, `/admin/recruitments` (모집 공고, 설계 08), `/admin/ops-projects[/:id]` (운영 프로젝트, 설계 09), `/admin/applications[/:id]`, `/admin/students[/:id]`, `/admin/cohorts`, `/admin/programs`, `/admin/sessions[/:id/attendance]`, `/admin/assignments[/:id]`, `/admin/announcements`, `/admin/people` (nav "사람" — accounts, ops roles, public profiles and evaluation counts in one place; `/admin/users`·`/admin/roles`·`/admin/evaluators` redirect here), `/admin/site-content`, `/admin/activity-records`, `/admin/projects[/:id]`, `/admin/artifacts`, `/admin/feedback`, `/admin/tags`, `/admin/students/:id/timeline`, `/admin/students/:id/report`, `/admin/cohorts/:id/summary`.
 
 Mentor (`role=mentor`): `/mentor`, `/mentor/profile` (edits own `people_profiles` row where `userId=me, kind=mentor`; admin must create the row first — no lazy create).
 

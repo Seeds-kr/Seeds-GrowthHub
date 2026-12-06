@@ -521,6 +521,47 @@ console.log("\n── 운영진 ────────────────
     return "준비→열림(공개·지원 201·공고별 1건·유입 경로 집계)→마감(공개 빠짐·지원 409·삭제 409)·화면 카드";
   });
 
+  await story("O13", "운영 프로젝트를 템플릿으로 만들고 기준일을 옮긴다", async () => {
+    need();
+    // 설계 09. 템플릿 할 일이 기준일 기준 날짜로 생기고, 기준일을 옮기면 같이 움직이고,
+    // 손으로 정한 날짜는 안 움직이고, 작업 보드에 프로젝트로 묶여 뜨는지.
+    const api = async (path, init = {}) => {
+      const r = await p.request.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const made = await api("/admin/ops-projects", { method: "POST", data: {
+      title: `주행 운영 ${Date.now()}`, templateKey: "recruit_promo", startDate: "2027-01-10", endDate: "2027-01-31",
+    } });
+    if (made.status !== 201 || made.j.createdTasks !== 15) throw new Error(`만들기 ${made.status} · 할 일 ${made.j?.createdTasks}`);
+    const id = made.j.id;
+    const due = async (title) => (await api(`/admin/ops-projects/${id}`)).j.tasks.find((t) => t.title === title)?.dueDate;
+    const expect = async (title, want) => { const got = await due(title); if (got !== want) throw new Error(`${title}: ${got} (기대 ${want})`); };
+    await expect("홍보 전략 및 대상 채널 확정", "2026-12-20"); // 시작 21일 전
+    await expect("2차 홍보 및 미회신 기관 후속 연락", "2027-01-20"); // 기간 가운데
+    await expect("홍보 성과 분석 및 회고", "2027-02-03"); // 마감 3일 뒤
+
+    const manual = await api("/admin/ops-tasks", { method: "POST", data: { title: "주행 손 날짜", projectId: id, dueDate: "2027-01-05" } });
+    if (manual.status !== 201) throw new Error(`손 날짜 할 일 ${manual.status}`);
+    if ((await api(`/admin/ops-projects/${id}`, { method: "PATCH", data: { startDate: "2027-01-17" } })).status !== 200) throw new Error("기준일 바꾸기 실패");
+    await expect("홍보 전략 및 대상 채널 확정", "2026-12-27");
+    await expect("2차 홍보 및 미회신 기관 후속 연락", "2027-01-24");
+    await expect("주행 손 날짜", "2027-01-05");
+
+    const board = (await api(`/admin/ops-tasks?projectId=${id}`)).j;
+    if (board.total !== 16 || board.items.some((t) => !t.projectTitle)) throw new Error(`보드 ${board.total}개(16) · 프로젝트 이름 누락`);
+    await api(`/admin/ops-tasks/${board.items[0].id}`, { method: "PATCH", data: { status: "done" } });
+    const card = (await api("/admin/ops-projects")).j.items.find((x) => x.id === id);
+    if (card?.counts?.done !== 1 || card?.counts?.total !== 16) throw new Error(`진행 ${card?.counts?.done}/${card?.counts?.total}`);
+    if ((await api(`/admin/ops-projects/${id}`, { method: "DELETE" })).status !== 409) throw new Error("할 일 있는 프로젝트 삭제가 막히지 않음");
+
+    await p.goto(BASE + `/admin/ops-projects/${id}`, { waitUntil: "networkidle" });
+    const rows = await p.locator('[data-testid^="op-task-"]').count();
+    if (rows !== 16) throw new Error(`화면 할 일 ${rows}줄`);
+    if (!(await p.locator("text=모집 시작일 21일 전").count())) throw new Error("기준 표시가 없음");
+    return "템플릿 15개(시작·가운데·마감 기준 날짜) → 기준일 이동에 따라 움직임·손 날짜 유지 → 보드 16·진행 1/16·삭제 409 → 화면 16줄";
+  });
+
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {
     need();
     // 왜 이 스토리가 있는가: 다운로드 라우트가 응답을 아예 안 보내는 채로
