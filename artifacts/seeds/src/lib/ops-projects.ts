@@ -34,7 +34,7 @@ export type OpsProjectListItem = OpsProject & {
   nextDue: string | null;
 };
 export type OpsProjectDetail = OpsProject & { recruitmentTitle: string | null; tasks: OpsTask[] };
-export type OpsProjectTemplate = { key: string; label: string; description: string; startLabel: string; endLabel: string; taskCount: number };
+export type OpsProjectTemplate = { key: string; label: string; description: string; startLabel: string; endLabel: string; taskCount: number; trackerCount: number };
 
 /** "모집 시작일 21일 전" 같은 기준 표시. 기준이 없으면 null. */
 export function anchorLabel(p: Pick<OpsProject, "startLabel" | "endLabel">, t: Pick<OpsTask, "dueAnchor" | "dueOffsetDays">): string | null {

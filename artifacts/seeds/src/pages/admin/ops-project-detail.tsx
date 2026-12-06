@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { Loader2, ExternalLink, Trash2 } from "lucide-react";
+import { Trackers } from "@/components/ops/Trackers";
 
 /**
  * 운영 프로젝트 상세 (설계 09). 위: 기간·책임자·상태. 아래: 할 일 — 체크로 끝내고, 담당자·
@@ -161,6 +162,8 @@ export default function AdminOpsProjectDetail() {
         )}
         <AddTask p={p} staff={staff} onAdded={refresh} />
       </section>
+
+      <Trackers projectId={p.id} staff={staff} />
 
       {p.tasks.length === 0 ? (
         <div className="mt-10 border-t pt-4">

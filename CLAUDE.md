@@ -24,7 +24,7 @@ AI 아바타가 죽은 채로 문서에는 살아 있는 기능으로 적혀 있
 ## 검증
 
 ```bash
-bash ops/verify.sh          # 화면 · 스토리 35개 · 전 라우트. 진입점은 이것 하나다
+bash ops/verify.sh          # 화면 · 스토리 36개 · 전 라우트. 진입점은 이것 하나다
 bash ops/verify-restore.sh  # 백업이 정말 복원되는지 (라이브 안 건드림)
 ```
 

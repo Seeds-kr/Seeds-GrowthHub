@@ -158,7 +158,7 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
               <SelectTrigger data-testid="select-ops-template"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">없음 (빈 프로젝트)</SelectItem>
-                {templates.data?.items.map((t) => <SelectItem key={t.key} value={t.key}>{t.label} · 할 일 {t.taskCount}개</SelectItem>)}
+                {templates.data?.items.map((t) => <SelectItem key={t.key} value={t.key}>{t.label} · 할 일 {t.taskCount}개{t.trackerCount ? ` · 현황표 ${t.trackerCount}개` : ""}</SelectItem>)}
               </SelectContent>
             </Select>
             {tpl ? <p className="text-xs text-muted-foreground">{tpl.description}</p> : null}
