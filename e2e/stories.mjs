@@ -8,7 +8,7 @@
  * 목록과 합격 조건은 `docs/user-stories.md` 에 있다.
  *
  * 실행:
- *   E2E_BASE_URL=https://seeds.harvester.kr \
+ *   E2E_BASE_URL=https://seedsgrow.org \
  *   E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... \
  *   E2E_MENTOR_EMAIL=... E2E_MENTOR_PASSWORD=... \
  *   E2E_STUDENT_EMAIL=... E2E_STUDENT_PASSWORD=... \

@@ -14,7 +14,7 @@
  */
 import { chromium } from "playwright";
 
-const BASE = process.env.E2E_BASE_URL ?? "https://seeds.harvester.kr";
+const BASE = process.env.E2E_BASE_URL ?? "https://seedsgrow.org";
 
 const PUBLIC = ["/", "/about", "/program", "/people", "/recruit", "/faq", "/apply"];
 

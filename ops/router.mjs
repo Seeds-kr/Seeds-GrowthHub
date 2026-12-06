@@ -36,7 +36,22 @@ const TYPES = {
   ".map": "application/json; charset=utf-8",
 };
 
+// 대표 주소(2026-12-06~): seedsgrow.org — 동아리 계정의 Seeds 전용 터널(seeds-growthhub)로 들어온다.
+// 옛 주소 seeds.harvester.kr(공용 터널)와 www 는 대표 주소로 넘긴다. 보기(GET/HEAD)는 301,
+// 쓰기(POST 등)는 308 — 열어 둔 옛 탭의 요청이 GET 으로 바뀌어 사라지지 않게.
+// localhost·127.0.0.1(같은 기계의 검증·브랜치 시험)은 건드리지 않는다.
+const CANONICAL_HOST = process.env.CANONICAL_HOST ?? "seedsgrow.org";
+const REDIRECT_HOSTS = new Set(["seeds.harvester.kr", "www.seedsgrow.org"]);
+
 const server = http.createServer((req, res) => {
+  const host = String(req.headers.host ?? "").toLowerCase().split(":")[0];
+  if (REDIRECT_HOSTS.has(host)) {
+    const code = req.method === "GET" || req.method === "HEAD" ? 301 : 308;
+    res.writeHead(code, { location: `https://${CANONICAL_HOST}${req.url}` });
+    res.end();
+    return;
+  }
+
   // This preview serves the club's REAL mentor roster (mentor-seed.ts seeds
   // actual names, job titles and affiliations with is_public=true, and
   // GET /api/people/:kind serves those anonymously). Those people did not agree
