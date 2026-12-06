@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
@@ -7,6 +7,8 @@ import {
   opsTasksTable,
   usersTable,
   recruitmentsTable,
+  meetingsTable,
+  documentsTable,
   anchoredDate,
   OPS_PROJECT_STATUSES,
   type OpsProject,
@@ -116,9 +118,22 @@ router.get("/admin/ops-projects/:id", requireAdmin, async (req, res) => {
     .leftJoin(usersTable, eq(usersTable.id, opsTasksTable.assigneeId))
     .where(eq(opsTasksTable.projectId, id))
     .orderBy(sql`${opsTasksTable.dueDate} asc nulls last`, asc(opsTasksTable.id));
+  // 관련 회의·문서(설계 09 §8) — 회의는 최근 것부터, 문서는 고친 순.
+  const meetings = await db
+    .select({ id: meetingsTable.id, title: meetingsTable.title, meetingType: meetingsTable.meetingType, meetingDate: meetingsTable.meetingDate })
+    .from(meetingsTable)
+    .where(eq(meetingsTable.opsProjectId, id))
+    .orderBy(desc(meetingsTable.meetingDate));
+  const documents = await db
+    .select({ id: documentsTable.id, title: documentsTable.title, docType: documentsTable.docType, updatedAt: documentsTable.updatedAt })
+    .from(documentsTable)
+    .where(and(eq(documentsTable.opsProjectId, id), isNull(documentsTable.archivedAt)))
+    .orderBy(desc(documentsTable.updatedAt));
   res.json({
     ...row.p,
     ...labels(row.p),
+    meetings: meetings.map((m) => ({ ...m, meetingDate: m.meetingDate.toISOString() })),
+    documents: documents.map((d) => ({ ...d, updatedAt: d.updatedAt.toISOString() })),
     ownerName: row.ownerName ?? null,
     recruitmentTitle: row.recruitmentTitle ?? null,
     createdAt: row.p.createdAt.toISOString(),

@@ -1,3 +1,4 @@
+import { OpsProjectSelect } from "@/components/ops/OpsProjectSelect";
 import { useState } from "react";
 import { Link, useParams } from "wouter";
 import ReactMarkdown from "react-markdown";
@@ -190,6 +191,16 @@ export default function AdminMeetingDetailPage() {
       }),
   });
 
+  const linkProject = useMutation({
+    mutationFn: (opsProjectId: number | null) => api(`/admin/meetings/${id}`, { method: "PATCH", body: { opsProjectId } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-meeting", id] });
+      qc.invalidateQueries({ queryKey: ["admin-ops-project"] });
+      toast({ title: "운영 프로젝트 연결을 바꿨습니다." });
+    },
+    onError: (e: any) => toast({ title: "실패", description: e?.data?.error ?? e.message, variant: "destructive" }),
+  });
+
   const updateMeeting = useMutation({
     mutationFn: (body: Record<string, string>) =>
       api(`/admin/meetings/${id}`, { method: "PATCH", body }),
@@ -242,6 +253,11 @@ export default function AdminMeetingDetailPage() {
       >
         <ArrowLeft className="w-4 h-4" /> 회의록 목록
       </Link>
+
+      {/* 관련 운영 프로젝트(설계 09 §8). 연결하면 이후 액션 아이템이 그 프로젝트 할 일로도 들어간다. */}
+      <div className="mb-3">
+        <OpsProjectSelect compact value={data.opsProjectId ?? null} onChange={(v) => linkProject.mutate(v)} testId="meeting-detail-ops-project" />
+      </div>
 
       <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
         <div>

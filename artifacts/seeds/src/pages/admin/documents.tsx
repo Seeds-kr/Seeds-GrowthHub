@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { OpsProjectSelect, readNewFromProject } from "@/components/ops/OpsProjectSelect";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/mvp3-api";
 import {
@@ -61,13 +62,17 @@ export default function AdminDocumentsPage() {
   const [tab, setTab] = useState<Tab>("all");
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
+  const [, setLocation] = useLocation();
+  // 운영 프로젝트 화면의 "+ 문서" 는 ?new=1&opsProjectId=N 으로 온다 — 그 프로젝트를 고른 채로 연다.
+  const [fromProject] = useState(readNewFromProject);
+  const [open, setOpen] = useState(fromProject !== null);
   const [form, setForm] = useState({
     title: "",
     docType: "general" as (typeof DOC_TYPES)[number],
     isTemplate: false,
     visibility: "admin_only" as (typeof DOC_VISIBILITIES)[number],
     contentMd: "",
+    opsProjectId: fromProject as number | null,
   });
 
   const queryKey = useMemo(
@@ -100,9 +105,10 @@ export default function AdminDocumentsPage() {
           isTemplate: form.isTemplate,
           visibility: form.visibility,
           contentMd: form.contentMd,
+          opsProjectId: form.isTemplate ? null : form.opsProjectId,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (doc) => {
       qc.invalidateQueries({ queryKey: ["admin-documents"] });
       toast({ title: "문서가 생성되었습니다." });
       setOpen(false);
@@ -112,7 +118,13 @@ export default function AdminDocumentsPage() {
         isTemplate: false,
         visibility: "admin_only",
         contentMd: "",
+        opsProjectId: null,
       });
+      // 운영 프로젝트에서 왔으면 방금 만든 문서를 바로 연다(쓰러 온 것이므로).
+      if (fromProject) {
+        qc.invalidateQueries({ queryKey: ["admin-ops-project"] });
+        setLocation(`/admin/documents/${doc.id}`);
+      }
     },
     onError: (e: any) =>
       toast({
@@ -144,6 +156,7 @@ export default function AdminDocumentsPage() {
       isTemplate: asTemplate,
       visibility: "admin_only",
       contentMd: "",
+      opsProjectId: null,
     });
     setOpen(true);
   };
@@ -285,6 +298,9 @@ export default function AdminDocumentsPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
+            {!form.isTemplate ? (
+              <OpsProjectSelect value={form.opsProjectId} onChange={(v) => setForm({ ...form, opsProjectId: v })} testId="document-ops-project" />
+            ) : null}
             <div>
               <Label htmlFor="d-title">제목 *</Label>
               <Input

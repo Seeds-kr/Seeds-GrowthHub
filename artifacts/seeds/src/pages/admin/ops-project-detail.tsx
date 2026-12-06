@@ -163,6 +163,42 @@ export default function AdminOpsProjectDetail() {
         <AddTask p={p} staff={staff} onAdded={refresh} />
       </section>
 
+      {/* 회의·문서(설계 09 §8). 회의에서 남긴 액션 아이템은 위 할 일에도 들어온다. */}
+      <section className="mt-10 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-lg border bg-card p-4" data-testid="op-meetings">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">회의 <span className="text-sm font-normal text-muted-foreground">{p.meetings.length}</span></h2>
+            <Link href={`/admin/meetings?new=1&opsProjectId=${p.id}`} className="text-sm underline underline-offset-4" data-testid="op-new-meeting">+ 회의</Link>
+          </div>
+          {p.meetings.length === 0 ? <p className="text-sm text-muted-foreground">연결된 회의가 없습니다. 이 프로젝트로 회의를 열면 결정·액션 아이템이 여기에 모입니다.</p> : (
+            <ul className="space-y-1.5 text-sm">
+              {p.meetings.map((m) => (
+                <li key={m.id} className="flex items-baseline justify-between gap-3">
+                  <Link href={`/admin/meetings/${m.id}`} className="min-w-0 truncate font-medium hover:underline">{m.title}</Link>
+                  <span className="shrink-0 text-xs text-muted-foreground">{new Date(m.meetingDate).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="rounded-lg border bg-card p-4" data-testid="op-documents">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">문서 <span className="text-sm font-normal text-muted-foreground">{p.documents.length}</span></h2>
+            <Link href={`/admin/documents?new=1&opsProjectId=${p.id}`} className="text-sm underline underline-offset-4" data-testid="op-new-document">+ 문서</Link>
+          </div>
+          {p.documents.length === 0 ? <p className="text-sm text-muted-foreground">연결된 문서가 없습니다. 기획안·요청 문구·회고처럼 이 일에 딸린 글을 여기에 묶습니다.</p> : (
+            <ul className="space-y-1.5 text-sm">
+              {p.documents.map((d) => (
+                <li key={d.id} className="flex items-baseline justify-between gap-3">
+                  <Link href={`/admin/documents/${d.id}`} className="min-w-0 truncate font-medium hover:underline">{d.title}</Link>
+                  <span className="shrink-0 text-xs text-muted-foreground">{new Date(d.updatedAt).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })} 고침</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
       <Trackers projectId={p.id} staff={staff} />
 
       {p.tasks.length === 0 ? (

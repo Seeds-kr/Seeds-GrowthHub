@@ -628,6 +628,48 @@ console.log("\n── 운영진 ────────────────
     return "현황표 8개(플랫폼 10·에브리타임 54×3체크) · 상태/체크 집계 · 없는 상태 400 · 새 학생회 → 연락처록(최근 미조사·프로젝트) · 두 번째 프로젝트도 같은 대상 · 쓴 대상 삭제 409 · 화면 체크 유지";
   });
 
+  await story("O15", "운영 프로젝트에 회의·문서를 묶고 액션 아이템을 할 일로 받는다", async () => {
+    need();
+    // 설계 09 §8. 회의·문서에 '관련 운영 프로젝트' 를 달면 프로젝트 화면에 모이고, 그 회의의
+    // 액션 아이템은 프로젝트 할 일로도 들어간다. 프로젝트 화면의 '+ 회의' 는 그 프로젝트를 고른
+    // 채로 회의 만들기를 열고, 저장하면 프로젝트로 돌아온다.
+    const api = async (path, init = {}) => {
+      const r = await p.request.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const title = `주행 연결 ${Date.now()}`;
+    const proj = (await api("/admin/ops-projects", { method: "POST", data: { title } })).j;
+    const m = await api("/admin/meetings", { method: "POST", data: { title: "주행 킥오프", meetingDate: new Date().toISOString(), opsProjectId: proj.id } });
+    if (m.status >= 300) throw new Error(`회의 만들기 ${m.status}`);
+    const ai = await api(`/admin/meetings/${m.j.id}/action-items`, { method: "POST", data: { title: "주행 액션" } });
+    if (ai.status !== 201 || ai.j.projectId !== proj.id) throw new Error(`액션 아이템이 프로젝트 할 일이 아님: ${ai.status} ${ai.j?.projectId}`);
+    const d = await api("/admin/documents", { method: "POST", data: { title: "주행 기획안", opsProjectId: proj.id } });
+    if (d.status >= 300) throw new Error(`문서 만들기 ${d.status}`);
+    if ((await api("/admin/documents", { method: "POST", data: { title: "주행 없는 프로젝트", opsProjectId: 999999 } })).status !== 400) throw new Error("없는 프로젝트가 받아짐");
+    let detail = (await api(`/admin/ops-projects/${proj.id}`)).j;
+    if (detail.meetings.length !== 1 || detail.documents.length !== 1 || !detail.tasks.some((t) => t.title === "주행 액션")) {
+      throw new Error(`프로젝트에 안 모임: 회의 ${detail.meetings.length} 문서 ${detail.documents.length} 할 일 ${detail.tasks.length}`);
+    }
+    await api(`/admin/documents/${d.j.id}`, { method: "PATCH", data: { opsProjectId: null } });
+    detail = (await api(`/admin/ops-projects/${proj.id}`)).j;
+    if (detail.documents.length !== 0) throw new Error("연결을 풀었는데 문서가 남음");
+
+    // 화면: 프로젝트 → '+ 회의' → (프로젝트가 골라진 채) 저장 → 프로젝트로 돌아와 회의 2개
+    await p.goto(BASE + `/admin/ops-projects/${proj.id}`, { waitUntil: "networkidle" });
+    await p.getByTestId("op-new-meeting").click();
+    await p.waitForURL(/\/admin\/meetings/);
+    await p.locator("#title").waitFor({ timeout: 5000 });
+    if (!(await p.getByTestId("meeting-ops-project").innerText()).includes(title)) throw new Error("회의 만들기에 프로젝트가 골라져 있지 않음");
+    await p.locator("#title").fill("주행 화면 회의");
+    await p.getByTestId("btn-save-meeting").click();
+    await p.waitForURL(new RegExp(`/admin/ops-projects/${proj.id}$`), { timeout: 10000 });
+    await p.waitForLoadState("networkidle");
+    const listed = await p.getByTestId("op-meetings").innerText();
+    if (!listed.includes("주행 화면 회의") || !listed.includes("주행 킥오프")) throw new Error(`프로젝트 화면 회의 목록: ${listed.replace(/\s+/g, " ").slice(0, 120)}`);
+    return "회의·문서 연결 → 프로젝트에 모임 · 액션 아이템 = 프로젝트 할 일 · 없는 프로젝트 400 · 연결 풀기 · 화면 '+ 회의' → 프로젝트 골라진 채 저장 → 돌아와 목록에 보임";
+  });
+
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {
     need();
     // 왜 이 스토리가 있는가: 다운로드 라우트가 응답을 아예 안 보내는 채로
