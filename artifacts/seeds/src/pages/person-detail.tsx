@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useLocation } from "wouter";
 import { Loader2, ArrowLeft } from "lucide-react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { useExactDocumentTitle } from "@/lib/document-title";
 import {
   api,
   PEOPLE_KIND_LABEL,
@@ -42,6 +43,8 @@ export default function PersonDetailPage() {
   }
 
   const backPath = KIND_BACK_PATH[kind];
+  // 라우터가 첫 HTML 에 넣는 제목과 같은 모양(ops/router.mjs pageMeta).
+  useExactDocumentTitle(data ? `${data.name} — ${PEOPLE_KIND_LABEL[data.kind]} · Seeds 시즈` : null);
   const tel = data?.phone ? data.phone.replace(/[^0-9+]/g, "") : "";
 
   return (
