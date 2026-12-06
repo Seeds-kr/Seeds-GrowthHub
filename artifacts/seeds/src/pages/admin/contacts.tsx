@@ -41,6 +41,12 @@ export default function AdminContacts() {
     return (data?.items ?? []).filter((c) =>
       (showInactive || c.isActive) && (kind === "all" || c.kind === kind) &&
       (!lo || [c.name, c.university, c.campus, c.department, c.contactValue, c.notes].filter(Boolean).join(" ").toLowerCase().includes(lo)),
+    ).sort((a, b) =>
+      // 구분은 홍보 계획 순서(플랫폼 → 커뮤니티 → … ), 그 안에서 우선순위 → 대학 → 이름.
+      CONTACT_KINDS.indexOf(a.kind) - CONTACT_KINDS.indexOf(b.kind) ||
+      (a.priority ?? "P9").localeCompare(b.priority ?? "P9") ||
+      (a.university ?? "").localeCompare(b.university ?? "", "ko") ||
+      a.name.localeCompare(b.name, "ko"),
     );
   }, [data, kind, q, showInactive]);
 
