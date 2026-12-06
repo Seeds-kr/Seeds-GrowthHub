@@ -44,6 +44,7 @@ export type Meeting = {
   visibility: MeetingVisibility;
   linkedObjectType: string | null;
   linkedObjectId: number | null;
+  opsProjectId?: number | null;
   createdBy: number | null;
   createdAt: string;
   updatedAt: string;

@@ -1,3 +1,4 @@
+import { OpsProjectSelect } from "@/components/ops/OpsProjectSelect";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import ReactMarkdown from "react-markdown";
@@ -81,6 +82,16 @@ export default function AdminDocumentDetailPage() {
       });
     }
   }, [data, editing]);
+
+  const linkProject = useMutation({
+    mutationFn: (opsProjectId: number | null) => api(`/admin/documents/${id}`, { method: "PATCH", body: { opsProjectId } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-document", id] });
+      qc.invalidateQueries({ queryKey: ["admin-ops-project"] });
+      toast({ title: "운영 프로젝트 연결을 바꿨습니다." });
+    },
+    onError: (e: any) => toast({ title: "실패", description: e?.data?.error ?? e.message, variant: "destructive" }),
+  });
 
   const save = useMutation({
     mutationFn: () =>
@@ -184,6 +195,13 @@ export default function AdminDocumentDetailPage() {
       >
         <ArrowLeft className="w-4 h-4" /> 문서 목록
       </Link>
+
+      {/* 관련 운영 프로젝트(설계 09 §8). 템플릿은 프로젝트에 묶지 않는다. */}
+      {!data.isTemplate ? (
+        <div className="mb-3">
+          <OpsProjectSelect compact value={data.opsProjectId ?? null} onChange={(v) => linkProject.mutate(v)} testId="document-detail-ops-project" />
+        </div>
+      ) : null}
 
       <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
         <div className="min-w-0">

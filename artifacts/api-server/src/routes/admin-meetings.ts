@@ -9,6 +9,7 @@ import {
   opsTasksTable,
   OPS_TASK_PRIORITIES,
   usersTable,
+  opsProjectsTable,
 } from "@workspace/db";
 import { requireAdmin } from "../lib/auth";
 import { templateBodyFor } from "../lib/meeting-templates";
@@ -25,7 +26,15 @@ const CreateMeeting = z.object({
   visibility: z.enum(MEETING_VISIBILITIES).optional(),
   linkedObjectType: z.string().trim().max(40).nullable().optional(),
   linkedObjectId: z.number().int().positive().nullable().optional(),
+  // 관련 운영 프로젝트(설계 09 §8)
+  opsProjectId: z.number().int().positive().nullable().optional(),
 });
+
+async function opsProjectExists(id: number | null | undefined) {
+  if (!id) return true;
+  const [p] = await db.select({ id: opsProjectsTable.id }).from(opsProjectsTable).where(eq(opsProjectsTable.id, id)).limit(1);
+  return !!p;
+}
 
 function serializeMeeting(m: typeof meetingsTable.$inferSelect) {
   return {
@@ -36,10 +45,12 @@ function serializeMeeting(m: typeof meetingsTable.$inferSelect) {
   };
 }
 
-router.get("/admin/meetings", requireAdmin, async (_req, res) => {
+router.get("/admin/meetings", requireAdmin, async (req, res) => {
+  const opsProjectId = Number(req.query.opsProjectId);
   const rows = await db
     .select()
     .from(meetingsTable)
+    .where(Number.isInteger(opsProjectId) && opsProjectId > 0 ? eq(meetingsTable.opsProjectId, opsProjectId) : undefined)
     .orderBy(desc(meetingsTable.meetingDate));
   res.json({ items: rows.map(serializeMeeting), total: rows.length });
 });
@@ -81,6 +92,10 @@ router.post("/admin/meetings", requireAdmin, async (req, res) => {
     return;
   }
   const d = parsed.data;
+  if (!(await opsProjectExists(d.opsProjectId))) {
+    res.status(400).json({ error: "없는 운영 프로젝트입니다." });
+    return;
+  }
   const date = new Date(d.meetingDate);
   if (Number.isNaN(date.getTime())) {
     res.status(400).json({ error: "Invalid meetingDate" });
@@ -101,6 +116,7 @@ router.post("/admin/meetings", requireAdmin, async (req, res) => {
       visibility: d.visibility ?? "admin_only",
       linkedObjectType: d.linkedObjectType ?? null,
       linkedObjectId: d.linkedObjectId ?? null,
+      opsProjectId: d.opsProjectId ?? null,
       createdBy: req.sessionUser!.id,
     })
     .returning();
@@ -136,6 +152,13 @@ router.patch("/admin/meetings/:id", requireAdmin, async (req, res) => {
   if (d.visibility !== undefined) updates.visibility = d.visibility;
   if (d.linkedObjectType !== undefined) updates.linkedObjectType = d.linkedObjectType;
   if (d.linkedObjectId !== undefined) updates.linkedObjectId = d.linkedObjectId;
+  if (d.opsProjectId !== undefined) {
+    if (!(await opsProjectExists(d.opsProjectId))) {
+      res.status(400).json({ error: "없는 운영 프로젝트입니다." });
+      return;
+    }
+    updates.opsProjectId = d.opsProjectId;
+  }
   const [row] = await db
     .update(meetingsTable)
     .set(updates)
@@ -181,7 +204,7 @@ router.post(
       return;
     }
     const [meeting] = await db
-      .select({ id: meetingsTable.id })
+      .select({ id: meetingsTable.id, opsProjectId: meetingsTable.opsProjectId })
       .from(meetingsTable)
       .where(eq(meetingsTable.id, id));
     if (!meeting) {
@@ -216,6 +239,8 @@ router.post(
         assigneeId: d.assigneeId ?? null,
         dueDate: d.dueDate ?? null,
         sourceMeetingId: id,
+        // 운영 프로젝트의 회의면 그 액션 아이템은 프로젝트 할 일이기도 하다(설계 09 §8).
+        projectId: meeting.opsProjectId ?? null,
         createdBy: req.sessionUser!.id,
       })
       .returning();

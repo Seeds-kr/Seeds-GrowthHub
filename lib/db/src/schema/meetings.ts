@@ -7,6 +7,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
+import { opsProjectsTable } from "./ops-projects";
 
 export const MEETING_TYPES = [
   "general",
@@ -68,6 +69,8 @@ export const meetingsTable = pgTable(
       .default("admin_only")
       .$type<MeetingVisibility>(),
     /** Polymorphic link to a related object (e.g. "project", "session"). */
+    // 관련 운영 프로젝트(설계 09 §8). 프로젝트를 지우면 연결만 풀린다.
+    opsProjectId: integer("ops_project_id").references(() => opsProjectsTable.id, { onDelete: "set null" }),
     linkedObjectType: text("linked_object_type"),
     linkedObjectId: integer("linked_object_id"),
     createdBy: integer("created_by").references(() => usersTable.id, {

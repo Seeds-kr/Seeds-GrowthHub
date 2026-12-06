@@ -8,6 +8,7 @@ import {
   DOC_TYPES,
   DOC_VISIBILITIES,
   usersTable,
+  opsProjectsTable,
 } from "@workspace/db";
 import { requireAdmin } from "../lib/auth";
 
@@ -21,7 +22,15 @@ const CreateDoc = z.object({
   visibility: z.enum(DOC_VISIBILITIES).optional(),
   linkedObjectType: z.string().trim().max(40).nullable().optional(),
   linkedObjectId: z.number().int().positive().nullable().optional(),
+  // 관련 운영 프로젝트(설계 09 §8)
+  opsProjectId: z.number().int().positive().nullable().optional(),
 });
+
+async function opsProjectExists(id: number | null | undefined) {
+  if (!id) return true;
+  const [p] = await db.select({ id: opsProjectsTable.id }).from(opsProjectsTable).where(eq(opsProjectsTable.id, id)).limit(1);
+  return !!p;
+}
 
 const PatchDoc = CreateDoc.partial().extend({
   archived: z.boolean().optional(),
@@ -66,6 +75,10 @@ router.get("/admin/documents", requireAdmin, async (req, res) => {
         ilike(documentsTable.contentMd, `%${q}%`),
       )!,
     );
+  }
+  const opsProjectId = Number(req.query.opsProjectId);
+  if (Number.isInteger(opsProjectId) && opsProjectId > 0) {
+    conds.push(eq(documentsTable.opsProjectId, opsProjectId));
   }
   const where = conds.length ? and(...conds) : undefined;
   const rows = await db
@@ -153,6 +166,10 @@ router.post("/admin/documents", requireAdmin, async (req, res) => {
     return;
   }
   const d = parsed.data;
+  if (!(await opsProjectExists(d.opsProjectId))) {
+    res.status(400).json({ error: "없는 운영 프로젝트입니다." });
+    return;
+  }
   const userId = req.sessionUser!.id;
   const created = await db.transaction(async (tx) => {
     const [doc] = await tx
@@ -165,6 +182,7 @@ router.post("/admin/documents", requireAdmin, async (req, res) => {
         visibility: d.visibility ?? "admin_only",
         linkedObjectType: d.linkedObjectType ?? null,
         linkedObjectId: d.linkedObjectId ?? null,
+        opsProjectId: d.opsProjectId ?? null,
         createdBy: userId,
       })
       .returning();
@@ -195,6 +213,10 @@ router.patch("/admin/documents/:id", requireAdmin, async (req, res) => {
     return;
   }
   const d = parsed.data;
+  if (!(await opsProjectExists(d.opsProjectId))) {
+    res.status(400).json({ error: "없는 운영 프로젝트입니다." });
+    return;
+  }
   const userId = req.sessionUser!.id;
 
   const result = await db.transaction(async (tx) => {
@@ -219,6 +241,7 @@ router.patch("/admin/documents/:id", requireAdmin, async (req, res) => {
       updates.linkedObjectType = d.linkedObjectType;
     if (d.linkedObjectId !== undefined)
       updates.linkedObjectId = d.linkedObjectId;
+    if (d.opsProjectId !== undefined) updates.opsProjectId = d.opsProjectId;
     if (d.archived !== undefined) {
       updates.archivedAt = d.archived ? new Date() : null;
     }

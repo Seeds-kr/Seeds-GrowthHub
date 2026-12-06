@@ -36,6 +36,7 @@ export type DocumentItem = {
   visibility: DocVisibility;
   linkedObjectType: string | null;
   linkedObjectId: number | null;
+  opsProjectId?: number | null;
   archivedAt: string | null;
   createdBy: number | null;
   createdAt: string;

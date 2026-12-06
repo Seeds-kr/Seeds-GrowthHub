@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { OpsProjectSelect, readNewFromProject } from "@/components/ops/OpsProjectSelect";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/mvp3-api";
@@ -68,6 +69,7 @@ function blankForm() {
     visibility: "admin_only" as (typeof MEETING_VISIBILITIES)[number],
     decisionsMd: "",
     pendingActions: [] as PendingAction[],
+    opsProjectId: null as number | null,
   };
 }
 
@@ -80,8 +82,11 @@ type AdminUserListItem = {
 
 export default function AdminMeetingsPage() {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(blankForm());
+  const [, setLocation] = useLocation();
+  // 운영 프로젝트 화면의 "+ 회의" 는 ?new=1&opsProjectId=N 으로 온다 — 그 프로젝트를 고른 채로 연다.
+  const [fromProject] = useState(readNewFromProject);
+  const [open, setOpen] = useState(fromProject !== null);
+  const [form, setForm] = useState(() => ({ ...blankForm(), opsProjectId: fromProject }));
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-meetings"],
@@ -109,6 +114,7 @@ export default function AdminMeetingsPage() {
           // bodyMd omitted on purpose: the server seeds it from the meeting
           // type's template (ADR-006), so ops edits to the template apply.
           decisionsMd: form.decisionsMd,
+          opsProjectId: form.opsProjectId,
         },
       });
       const validActions = form.pendingActions.filter((a) => a.title.trim());
@@ -148,6 +154,13 @@ export default function AdminMeetingsPage() {
         });
       }
       setOpen(false);
+      // 운영 프로젝트에서 왔으면 그리로 돌려보낸다 — 거기 회의 목록에 방금 것이 보인다.
+      // 돌아가기 전에 그 프로젝트를 새로 받아 둔다 — 아니면 앞서 본 목록(방금 회의 없음)이 잠깐 보인다.
+      if (fromProject) {
+        void qc
+          .invalidateQueries({ queryKey: ["admin-ops-project"], refetchType: "all" })
+          .finally(() => setLocation(`/admin/ops-projects/${fromProject}`));
+      }
       setForm(blankForm());
     },
     onError: (e: any) =>
@@ -268,6 +281,7 @@ export default function AdminMeetingsPage() {
                 placeholder="예: 2026년 2월 운영진 정기회의"
               />
             </div>
+            <OpsProjectSelect value={form.opsProjectId} onChange={(v) => setForm({ ...form, opsProjectId: v })} testId="meeting-ops-project" />
             {/* W11 — B tier. Three selects share ~113px each inside a dialog at
                 375px, which shrinks rather than overflows but is not operable.
                 Stacked below `sm`. */}
