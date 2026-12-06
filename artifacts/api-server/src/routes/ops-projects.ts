@@ -13,6 +13,7 @@ import {
 } from "@workspace/db";
 import { requireAdmin } from "../lib/auth";
 import { OPS_PROJECT_TEMPLATES, BLANK_LABELS, findTemplate } from "../lib/ops-project-templates";
+import { createTrackersFromTemplate } from "./trackers";
 
 /**
  * 운영 프로젝트 (설계 09). 할 일은 ops_tasks 를 그대로 쓴다 — 작업 보드가 모든 프로젝트의
@@ -45,6 +46,8 @@ export async function recomputeDue(projectId: number) {
 async function applyTemplate(p: OpsProject, key: string, userId: number) {
   const t = findTemplate(key);
   if (!t) return 0;
+  // 현황표도 함께(설계 09 §7). 연락처록에 없는 대상은 넣고 연결한다.
+  if (t.trackers?.length) await createTrackersFromTemplate(p.id, t.trackers);
   if (t.tasks.length === 0) return 0;
   await db.insert(opsTasksTable).values(
     t.tasks.map((x) => ({
@@ -62,7 +65,7 @@ async function applyTemplate(p: OpsProject, key: string, userId: number) {
 
 router.get("/admin/ops-project-templates", requireAdmin, (_req, res) => {
   res.json({
-    items: OPS_PROJECT_TEMPLATES.map(({ tasks, ...t }) => ({ ...t, taskCount: tasks.length })),
+    items: OPS_PROJECT_TEMPLATES.map(({ tasks, trackers, ...t }) => ({ ...t, taskCount: tasks.length, trackerCount: trackers?.length ?? 0 })),
   });
 });
 

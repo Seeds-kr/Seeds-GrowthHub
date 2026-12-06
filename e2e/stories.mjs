@@ -506,6 +506,20 @@ console.log("\n── 운영진 ────────────────
     if (row("everytime")?.total !== 1 || row("everytime")?.mentions !== 1 || row("instagram")?.mentions !== 1 || row("instagram")?.total !== 0) {
       throw new Error(`유입 경로 집계가 어긋남: ${JSON.stringify(funnel?.items?.filter((r) => r.total || r.mentions))}`);
     }
+    // 면접 진출·합격·전환도 0 이 아닌 값으로 한 번 본다 — 하위 쿼리가 엉뚱한 id 와 비교해도
+    // 0 끼리는 맞아 보인다(gotchas: drizzle 하위 쿼리). 이 지원서를 면접 단계로, 합격, 학생 전환.
+    const appId = applied.j.id;
+    // 실제 길대로 면접을 잡는다 — 결과를 정하면 단계가 '결과 확정' 으로 덮이므로, 면접 진출은
+    // 면접 기록으로 세어져야 한다.
+    const iv = await api(`/admin/applications/${appId}/interview`, { method: "PUT", data: { scheduledAt: "2027-01-20T10:00:00+09:00", status: "scheduled" } });
+    if (iv.status >= 300) throw new Error(`면접 잡기 ${iv.status}`);
+    await api(`/admin/applications/${appId}/final-decision`, { method: "PATCH", data: { finalDecision: "accepted", reason: "주행" } });
+    const conv = await api(`/admin/applications/${appId}/convert-to-student`, { method: "POST", data: { password: `Story-${Date.now()}!` } });
+    if (conv.status !== 201) throw new Error(`학생 전환 ${conv.status}`);
+    const f2 = (await api(`/admin/recruitments/${id}/funnel`)).j.items.find((r) => r.source === "everytime");
+    if (f2?.interviewed !== 1 || f2?.accepted !== 1 || f2?.converted !== 1) throw new Error(`면접 진출·합격·전환 집계가 어긋남: ${JSON.stringify(f2)}`);
+    const recCard = (await api("/admin/recruitments")).j.items.find((r) => r.id === id);
+    if (recCard?.counts?.total !== 1 || recCard?.counts?.accepted !== 1 || recCard?.counts?.converted !== 1) throw new Error(`공고 카드 수가 어긋남: ${JSON.stringify(recCard?.counts)}`);
 
     if ((await api(`/admin/recruitments/${id}`, { method: "PATCH", data: { status: "closed" } })).status !== 200) throw new Error("마감 실패");
     if (await isOpen()) throw new Error("마감했는데 공개 목록에 보임");
@@ -560,6 +574,58 @@ console.log("\n── 운영진 ────────────────
     if (rows !== 16) throw new Error(`화면 할 일 ${rows}줄`);
     if (!(await p.locator("text=모집 시작일 21일 전").count())) throw new Error("기준 표시가 없음");
     return "템플릿 15개(시작·가운데·마감 기준 날짜) → 기준일 이동에 따라 움직임·손 날짜 유지 → 보드 16·진행 1/16·삭제 409 → 화면 16줄";
+  });
+
+  await story("O14", "현황표로 홍보처를 관리하고 연락처록에 남긴다", async () => {
+    need();
+    // 설계 09 §7. 템플릿이 현황표 8개를 만들고, 대상은 연락처록에 한 번만 생기며(두 번째
+    // 프로젝트도 같은 대상을 가리킨다), 새 대상은 연락처록에 남고, 상태·체크가 집계된다.
+    const api = async (path, init = {}) => {
+      const r = await p.request.fetch(BASE + "/api" + path, { timeout: 20000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const title = `주행 홍보 ${Date.now()}`;
+    const a = (await api("/admin/ops-projects", { method: "POST", data: { title, templateKey: "recruit_promo", startDate: "2027-01-10", endDate: "2027-01-31" } })).j;
+    const trackers = async (id) => (await api(`/admin/ops-projects/${id}/trackers`)).j.items;
+    let ts = await trackers(a.id);
+    if (ts.length !== 8) throw new Error(`현황표 ${ts.length}개(8)`);
+    const by = (t) => ts.find((x) => x.title === t);
+    const plat = by("대학생 대외활동 플랫폼"), eta = by("에브리타임 대학별 홍보"), council = by("단과대·학과 학생회");
+    if (plat.items.length !== 10 || plat.items.some((x) => !x.contactId)) throw new Error("플랫폼 10곳이 연락처록과 연결되지 않음");
+    if (eta.items.length !== 54 || eta.checkpoints.join() !== "1차,2차,마감") throw new Error(`에브리타임 ${eta.items.length}곳·체크 ${eta.checkpoints}`);
+
+    if ((await api(`/admin/tracker-items/${plat.items[0].id}`, { method: "PATCH", data: { status: "게시 완료", linkUrl: "https://example.com/post" } })).status !== 200) throw new Error("상태 바꾸기 실패");
+    if ((await api(`/admin/tracker-items/${eta.items[0].id}`, { method: "PATCH", data: { checks: ["1차"] } })).status !== 200) throw new Error("체크 실패");
+    if ((await api(`/admin/tracker-items/${plat.items[1].id}`, { method: "PATCH", data: { status: "없는 상태" } })).status !== 400) throw new Error("없는 상태가 받아짐");
+    const added = await api(`/admin/trackers/${council.id}/items`, { method: "POST", data: { newContact: { name: "주행학과 학생회", university: "주행대학교", department: "주행학과", contactMethod: "인스타 DM", contactValue: "@story" } } });
+    if (added.status !== 201) throw new Error(`학생회 행 추가 ${added.status}`);
+    ts = await trackers(a.id);
+    if (by("대학생 대외활동 플랫폼").counts.done !== 1 || by("에브리타임 대학별 홍보").counts.byCheckpoint["1차"] !== 1) throw new Error("집계가 안 맞음");
+
+    const book = (await api("/admin/contacts?q=" + encodeURIComponent("주행학과 학생회"))).j.items;
+    if (book.length !== 1 || book[0].lastStatus !== "미조사" || book[0].lastProject !== title) throw new Error(`연락처록에 안 남음: ${JSON.stringify(book)}`);
+    // 두 번째 프로젝트도 같은 대상을 가리킨다(연락처록이 늘지 않는다)
+    const before = (await api("/admin/contacts?kind=platform")).j.total;
+    const b = (await api("/admin/ops-projects", { method: "POST", data: { title: `${title} 2`, templateKey: "recruit_promo" } })).j;
+    const after = (await api("/admin/contacts?kind=platform")).j.total;
+    if (before !== after) throw new Error(`연락처록이 늘었다 ${before}→${after}`);
+    const campus = (await api("/admin/contacts?q=" + encodeURIComponent("캠퍼스픽"))).j.items;
+    if (campus.length !== 1 || campus[0].uses < 2) throw new Error(`캠퍼스픽 ${campus.length}개·쓰임 ${campus[0]?.uses}`);
+    if ((await api(`/admin/contacts/${campus[0].id}`, { method: "DELETE" })).status !== 409) throw new Error("쓴 대상 삭제가 막히지 않음");
+
+    await p.goto(BASE + `/admin/ops-projects/${a.id}`, { waitUntil: "networkidle" });
+    await p.getByTestId(`tracker-toggle-${eta.id}`).click();
+    const cb = p.getByTestId(`tracker-check-${eta.items[1].id}-2차`);
+    await cb.click();
+    await p.waitForTimeout(1200);
+    await p.reload({ waitUntil: "networkidle" });
+    await p.getByTestId(`tracker-toggle-${eta.id}`).click();
+    if ((await p.getByTestId(`tracker-check-${eta.items[1].id}-2차`).getAttribute("data-state")) !== "checked") throw new Error("화면 체크가 새로고침 후 안 남음");
+    await p.goto(BASE + "/admin/contacts", { waitUntil: "networkidle" });
+    if (!(await p.locator("text=주행학과 학생회").count())) throw new Error("연락처록 화면에 새 대상이 없음");
+    void b;
+    return "현황표 8개(플랫폼 10·에브리타임 54×3체크) · 상태/체크 집계 · 없는 상태 400 · 새 학생회 → 연락처록(최근 미조사·프로젝트) · 두 번째 프로젝트도 같은 대상 · 쓴 대상 삭제 409 · 화면 체크 유지";
   });
 
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {

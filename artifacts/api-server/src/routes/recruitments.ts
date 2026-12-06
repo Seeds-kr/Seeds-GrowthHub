@@ -8,6 +8,7 @@ import {
   studentsTable,
   cohortsTable,
   interviewsTable,
+  evaluationAssignmentsTable,
   isAccepting,
   REFERRAL_SOURCES,
   RECRUITMENT_KINDS,
@@ -57,15 +58,19 @@ function phase(r: Recruitment, now = new Date()) {
   return "open";
 }
 
+// 아래 하위 쿼리들은 바깥 표의 칸을 "표"."칸" 으로 직접 쓴다. drizzle 은 조인이 없는 select 에서
+// ${table.id} 를 표 이름 없이 "id" 로 내보내는데, 하위 쿼리 안에서는 그게 하위 쿼리 쪽 표의 id 로
+// 해석된다(2026-12-06 발견 — 유입 경로 성과의 면접 진출·전환 수가 지원서가 아닌 면접·학생 번호와
+// 비교되고 있었다). 조인이 있어도 같은 방식으로 맞춘다.
 router.get("/admin/recruitments", requireRecruiting, async (_req, res) => {
   const rows = await db
     .select({
       r: recruitmentsTable,
       cohortName: cohortsTable.name,
-      total: sql<number>`(select count(*)::int from ${applicationsTable} a where a.recruitment_id = ${recruitmentsTable.id})`,
-      pending: sql<number>`(select count(*)::int from ${applicationsTable} a where a.recruitment_id = ${recruitmentsTable.id} and a.final_decision = 'pending')`,
-      accepted: sql<number>`(select count(*)::int from ${applicationsTable} a where a.recruitment_id = ${recruitmentsTable.id} and a.final_decision = 'accepted')`,
-      converted: sql<number>`(select count(*)::int from ${applicationsTable} a join ${studentsTable} s on s.application_id = a.id where a.recruitment_id = ${recruitmentsTable.id})`,
+      total: sql<number>`(select count(*)::int from ${applicationsTable} a where a.recruitment_id = "recruitments"."id")`,
+      pending: sql<number>`(select count(*)::int from ${applicationsTable} a where a.recruitment_id = "recruitments"."id" and a.final_decision = 'pending')`,
+      accepted: sql<number>`(select count(*)::int from ${applicationsTable} a where a.recruitment_id = "recruitments"."id" and a.final_decision = 'accepted')`,
+      converted: sql<number>`(select count(*)::int from ${applicationsTable} a join ${studentsTable} s on s.application_id = a.id where a.recruitment_id = "recruitments"."id")`,
     })
     .from(recruitmentsTable)
     .leftJoin(cohortsTable, eq(recruitmentsTable.cohortId, cohortsTable.id))
@@ -99,9 +104,14 @@ router.get("/admin/recruitments/:id/funnel", requireRecruiting, async (req, res)
     .select({
       source: applicationsTable.referralSource,
       total: sql<number>`count(*)::int`,
-      interviewed: sql<number>`count(*) filter (where ${applicationsTable.applicationStatus} in ('interview','interview_scheduled','interview_completed') or exists (select 1 from ${interviewsTable} i where i.application_id = ${applicationsTable.id}))::int`,
+      // 면접 진출 = 면접이 잡혔거나 끝났다 · 면접 단계 평가가 배정됐다 · 단계가 면접 이후다.
+      // 단계만 보면 안 된다 — 결과를 정하면 단계가 'final_decision_made' 로 덮여, 면접을 본
+      // 합격자가 빠진다(2026-12-06 O12 가 잡음).
+      interviewed: sql<number>`count(*) filter (where ${applicationsTable.applicationStatus} in ('interview','interview_scheduled','interview_completed')
+        or exists (select 1 from ${interviewsTable} i where i.application_id = "applications"."id" and i.status in ('scheduled','completed','no_show'))
+        or exists (select 1 from ${evaluationAssignmentsTable} e where e.application_id = "applications"."id" and e.stage = 'interview'))::int`,
       accepted: sql<number>`count(*) filter (where ${applicationsTable.finalDecision} = 'accepted')::int`,
-      converted: sql<number>`count(*) filter (where exists (select 1 from ${studentsTable} s where s.application_id = ${applicationsTable.id}))::int`,
+      converted: sql<number>`count(*) filter (where exists (select 1 from ${studentsTable} s where s.application_id = "applications"."id"))::int`,
     })
     .from(applicationsTable)
     .where(eq(applicationsTable.recruitmentId, id))

@@ -26,6 +26,7 @@ const AdminApplications = page(() => import("@/pages/admin/applications"));
 const AdminRecruitments = page(() => import("@/pages/admin/recruitments"));
 const AdminOpsProjects = page(() => import("@/pages/admin/ops-projects"));
 const AdminOpsProjectDetail = page(() => import("@/pages/admin/ops-project-detail"));
+const AdminContacts = page(() => import("@/pages/admin/contacts"));
 const AdminApplicationDetail = page(() => import("@/pages/admin/application-detail"));
 const AdminStudents = page(() => import("@/pages/admin/students"));
 const AdminStudentDetail = page(() => import("@/pages/admin/student-detail"));
@@ -186,6 +187,7 @@ function Router() {
       <Route path="/admin/recruitments" component={AdminRecruitments} />
       <Route path="/admin/ops-projects" component={AdminOpsProjects} />
       <Route path="/admin/ops-projects/:id" component={AdminOpsProjectDetail} />
+      <Route path="/admin/contacts" component={AdminContacts} />
       <Route path="/admin/applications" component={AdminApplications} />
       <Route path="/admin/applications/:id" component={AdminApplicationDetail} />
       {/* 사람 화면으로 합쳤다(2026-12-05). 옛 주소·즐겨찾기는 그리로 넘긴다. */}
