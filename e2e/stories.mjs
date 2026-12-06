@@ -506,6 +506,17 @@ console.log("\n── 운영진 ────────────────
     if (row("everytime")?.total !== 1 || row("everytime")?.mentions !== 1 || row("instagram")?.mentions !== 1 || row("instagram")?.total !== 0) {
       throw new Error(`유입 경로 집계가 어긋남: ${JSON.stringify(funnel?.items?.filter((r) => r.total || r.mentions))}`);
     }
+    // 면접 진출·합격·전환도 0 이 아닌 값으로 한 번 본다 — 하위 쿼리가 엉뚱한 id 와 비교해도
+    // 0 끼리는 맞아 보인다(gotchas: drizzle 하위 쿼리). 이 지원서를 면접 단계로, 합격, 학생 전환.
+    const appId = applied.j.id;
+    await api(`/admin/applications/${appId}`, { method: "PATCH", data: { applicationStatus: "interview" } });
+    await api(`/admin/applications/${appId}/final-decision`, { method: "PATCH", data: { finalDecision: "accepted", reason: "주행" } });
+    const conv = await api(`/admin/applications/${appId}/convert-to-student`, { method: "POST", data: { password: `Story-${Date.now()}!` } });
+    if (conv.status !== 201) throw new Error(`학생 전환 ${conv.status}`);
+    const f2 = (await api(`/admin/recruitments/${id}/funnel`)).j.items.find((r) => r.source === "everytime");
+    if (f2?.interviewed !== 1 || f2?.accepted !== 1 || f2?.converted !== 1) throw new Error(`면접 진출·합격·전환 집계가 어긋남: ${JSON.stringify(f2)}`);
+    const card = (await api("/admin/recruitments")).j.items.find((r) => r.id === id);
+    if (card?.counts?.total !== 1 || card?.counts?.accepted !== 1 || card?.counts?.converted !== 1) throw new Error(`공고 카드 수가 어긋남: ${JSON.stringify(card?.counts)}`);
 
     if ((await api(`/admin/recruitments/${id}`, { method: "PATCH", data: { status: "closed" } })).status !== 200) throw new Error("마감 실패");
     if (await isOpen()) throw new Error("마감했는데 공개 목록에 보임");

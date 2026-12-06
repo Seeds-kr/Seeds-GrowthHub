@@ -83,9 +83,9 @@ router.get("/admin/contacts", requireAdmin, async (req, res) => {
     .select({
       c: contactsTable,
       // 어디서 썼고 마지막에 어디까지 갔나 — 다음 기수에 "지난번엔 거절" 을 보고 시작하게.
-      uses: sql<number>`(select count(*)::int from ${trackerItemsTable} i where i.contact_id = ${contactsTable.id})`,
-      lastStatus: sql<string | null>`(select i.status from ${trackerItemsTable} i where i.contact_id = ${contactsTable.id} order by i.updated_at desc limit 1)`,
-      lastProject: sql<string | null>`(select p.title from ${trackerItemsTable} i join ${trackersTable} t on t.id = i.tracker_id join ${opsProjectsTable} p on p.id = t.project_id where i.contact_id = ${contactsTable.id} order by i.updated_at desc limit 1)`,
+      uses: sql<number>`(select count(*)::int from ${trackerItemsTable} i where i.contact_id = "contacts"."id")`,
+      lastStatus: sql<string | null>`(select i.status from ${trackerItemsTable} i where i.contact_id = "contacts"."id" order by i.updated_at desc limit 1)`,
+      lastProject: sql<string | null>`(select p.title from ${trackerItemsTable} i join ${trackersTable} t on t.id = i.tracker_id join ${opsProjectsTable} p on p.id = t.project_id where i.contact_id = "contacts"."id" order by i.updated_at desc limit 1)`,
     })
     .from(contactsTable)
     .where(conds.length ? and(...conds) : undefined)
