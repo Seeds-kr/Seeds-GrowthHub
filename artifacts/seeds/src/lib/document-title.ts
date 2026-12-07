@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import seoPages from "./seo-pages.json";
 
 /**
  * 브라우저 탭 제목을 페이지에 맞춘다.
@@ -23,4 +24,25 @@ export function useDocumentTitle(label: string | null | undefined): void {
     // 되돌리지 않는다. 다음 화면이 자기 제목을 정하므로, 여기서 원복하면
     // 화면 전환마다 "Seeds" 가 한 번 깜빡인다.
   }, [label]);
+}
+
+/**
+ * 공개 페이지의 탭 제목. 검색 로봇은 라우터가 첫 HTML 에 넣은 제목(seo-pages.json)과
+ * 화면이 그린 뒤의 `document.title` 을 둘 다 본다 — 둘이 다르면 구글은 뒤의 것을 쓴다.
+ * 그래서 공개 페이지는 네비 라벨이 아니라 같은 파일의 제목을 그대로 쓴다.
+ *
+ * `null` 이면 손대지 않는다 — 사람 상세처럼 페이지가 데이터를 받은 뒤 스스로 정하는 곳.
+ */
+type SeoPages = { defaultTitle: string; pages: Record<string, { title: string }>; aliases?: Record<string, string> };
+const SEO = seoPages as SeoPages;
+
+export function publicPageTitle(path: string): string {
+  const key = SEO.aliases?.[path] ?? path;
+  return SEO.pages[key]?.title ?? SEO.defaultTitle;
+}
+
+export function useExactDocumentTitle(title: string | null | undefined): void {
+  useEffect(() => {
+    if (title && document.title !== title) document.title = title;
+  }, [title]);
 }
