@@ -10,6 +10,8 @@ import {
   useSetFinalDecision,
   getGetApplicationQueryKey,
   getListApplicationsQueryKey,
+  useAdminMe,
+  getAdminMeQueryKey,
 } from "@workspace/api-client-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/mvp3-api";
@@ -118,9 +120,9 @@ export default function AdminApplicationDetail() {
       toast({ title: "정하지 못했습니다", description: e instanceof ApiError ? (e.data as { error?: string })?.error : undefined, variant: "destructive" }),
   });
   const decideDocument = (pass: boolean) => {
-    const docs = (application?.assignments ?? []).filter((a) => a.stage === "document_review");
-    const pending = docs.filter((a) => a.status !== "completed").length;
-    const warn = docs.length === 0 ? "\n\n⚠️ 서류 평가자가 배정되지 않았습니다." : pending > 0 ? `\n\n⚠️ 아직 ${pending}명의 평가가 들어오지 않았습니다.` : "";
+    // 배정이 없어졌다(설계 11) — 서류 평가가 하나도 없을 때만 경고한다.
+    const docs = (application?.evaluations ?? []).filter((e) => e.stage === "document_review");
+    const warn = docs.length === 0 ? "\n\n⚠️ 아직 서류 평가가 하나도 없습니다." : "";
     const msg = pass
       ? `서류 합격으로 정할까요? 지원자가 로그인해 면접 시간을 고를 수 있게 되고, 결과 메일이 갑니다.${warn}`
       : `서류 불합격으로 정할까요? 최종 결정이 '불합격' 이 되고 결과 메일이 갑니다. 지원자 계정은 7일 뒤 삭제됩니다.${warn}`;
@@ -321,125 +323,8 @@ export default function AdminApplicationDetail() {
             <ResponseBlock label="기대하는 점" value={application.expectation} />
           </div>
 
-          {/* Assignments */}
-          <div className="rounded-lg bg-card border border-border p-6">
-            <h2 className="text-lg font-serif font-bold border-b border-border pb-2 mb-4">
-              평가자 배정
-            </h2>
-            <div className="space-y-2 mb-4">
-              {application.assignments.length === 0 ? (
-                <p className="text-sm text-muted-foreground">배정된 평가자가 없습니다.</p>
-              ) : (
-                application.assignments.map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex items-center justify-between border border-border p-3 text-sm"
-                    data-testid={`assignment-${a.id}`}
-                  >
-                    <div>
-                      <span className="font-medium">{a.evaluatorName}</span>
-                      <span className="text-muted-foreground"> · {a.evaluatorEmail}</span>
-                      <span className="text-muted-foreground"> · {stageLabels[a.stage] ?? a.stage}</span>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className=""
-                      onClick={() => handleDelete(a.id)}
-                      data-testid={`button-unassign-${a.id}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-              <div>
-                <Label>평가자</Label>
-                <Select value={newEvaluatorId} onValueChange={setNewEvaluatorId}>
-                  <SelectTrigger className="" data-testid="select-evaluator">
-                    <SelectValue placeholder="평가자 선택" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {evaluatorOptions.map((u) => (
-                      <SelectItem key={u.id} value={String(u.id)}>
-                        {u.name} ({u.email})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>단계</Label>
-                <Select
-                  value={newStage}
-                  onValueChange={(v) => setNewStage(v as EvaluationStage)}
-                >
-                  <SelectTrigger className="" data-testid="select-new-stage">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(stageLabels).map(([k, v]) => (
-                      <SelectItem key={k} value={k}>{v}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button
-                onClick={handleAssign}
-                disabled={createAssignment.isPending || !newEvaluatorId}
-                className=""
-                data-testid="button-assign"
-              >
-                <UserPlus className="w-4 h-4 mr-2" />
-                배정
-              </Button>
-            </div>
-          </div>
-
-          {/* Evaluations */}
-          <div className="rounded-lg bg-card border border-border p-6">
-            <h2 className="text-lg font-serif font-bold border-b border-border pb-2 mb-4">
-              평가 결과
-              {application.avgDocReviewScore !== null && (
-                <span className="ml-2 text-sm font-normal text-muted-foreground">
-                  서류 평균: {application.avgDocReviewScore.toFixed(2)}
-                </span>
-              )}
-            </h2>
-            {application.evaluations.length === 0 ? (
-              <p className="text-sm text-muted-foreground">제출된 평가서가 없습니다.</p>
-            ) : (
-              <div className="space-y-4">
-                {application.evaluations.map((e) => (
-                  <div key={e.id} className="border border-border p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="font-medium">
-                        {e.evaluatorName} <span className="text-muted-foreground">· {stageLabels[e.stage] ?? e.stage}</span>
-                      </div>
-                      <Badge className="font-normal">
-                        {recommendationLabels[e.recommendation] ?? e.recommendation}
-                      </Badge>
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      종합 {e.overallScore} / 5
-                      {e.motivationScore !== null && ` · 동기 ${e.motivationScore}`}
-                      {e.problemAwarenessScore !== null && ` · 문제 ${e.problemAwarenessScore}`}
-                      {e.initiativeScore !== null && ` · 주도 ${e.initiativeScore}`}
-                      {e.collaborationScore !== null && ` · 협업 ${e.collaborationScore}`}
-                      {e.fitScore !== null && ` · 적합 ${e.fitScore}`}
-                    </div>
-                    {e.comment && (
-                      <p className="text-sm whitespace-pre-wrap bg-muted/30 p-3 border border-border/50">
-                        {e.comment}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* 평가 현황(설계 11 §2) — 배정 없이 운영진·멘토 누구나 평가한다. 단계별로 모아 본다. */}
+          <EvaluationSummary application={application as unknown as AppWithRubric} appId={appId} />
 
           {/* Decision logs */}
           <div className="rounded-lg bg-card border border-border p-6">
@@ -479,7 +364,7 @@ export default function AdminApplicationDetail() {
                 지금 단계: <span className="font-semibold" data-testid="current-stage">{lifecycleLabels[application.applicationStatus] ?? application.applicationStatus}</span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                단계는 저절로 바뀝니다 — 평가자를 배정하면 <b>서류 검토 중</b>, 배정된 평가가 모두 들어오면 <b>서류 검토 완료</b>,
+                단계는 저절로 바뀝니다 — 서류 평가가 들어오기 시작하면 <b>서류 검토 중</b>, 정한 수만큼 모이면 <b>서류 검토 완료</b>,
                 서류 합격 뒤 지원자가 면접 시간을 고르면 <b>면접 예정</b>, 면접 기록을 완료로 저장하면 <b>면접 완료</b>.
               </p>
               {inDocStage ? (
@@ -655,6 +540,127 @@ function ResponseBlock({ label, value }: { label: string; value: string }) {
       <div className="whitespace-pre-wrap text-sm leading-relaxed bg-muted/30 p-4 border border-border/50">
         {value}
       </div>
+    </div>
+  );
+}
+
+
+type RubricItem = { key: string; label: string };
+type EvalRow = {
+  id: number;
+  evaluatorName: string;
+  stage: string;
+  overallScore: number;
+  recommendation: string;
+  comment: string | null;
+  scores?: Record<string, number>;
+  motivationScore?: number | null;
+  problemAwarenessScore?: number | null;
+  initiativeScore?: number | null;
+  collaborationScore?: number | null;
+  fitScore?: number | null;
+};
+type AppWithRubric = {
+  evaluations: EvalRow[];
+  rubric?: { document: RubricItem[]; interview: RubricItem[] };
+  minEvaluations?: number;
+  interviewers?: { userId: number; name: string; source: string }[];
+};
+
+/** 단계별 평가 모음: 건수·종합 평균·항목 평균, 그 아래 한 사람씩. 운영진만 모아 본다. */
+function EvaluationSummary({ application, appId }: { application: AppWithRubric; appId: number }) {
+  const legacy = (e: EvalRow): Record<string, number> =>
+    e.scores && Object.keys(e.scores).length
+      ? e.scores
+      : Object.fromEntries(
+          Object.entries({ motivation: e.motivationScore, problemAwareness: e.problemAwarenessScore, initiative: e.initiativeScore, collaboration: e.collaborationScore, fit: e.fitScore })
+            .filter(([, v]) => v != null) as [string, number][],
+        );
+  const avg = (ns: number[]) => (ns.length ? (ns.reduce((x, y) => x + y, 0) / ns.length).toFixed(1) : "–");
+  const parts = [
+    { stage: "document_review", title: "서류 평가", items: application.rubric?.document ?? [] },
+    { stage: "interview", title: "면접 평가", items: application.rubric?.interview ?? [] },
+  ];
+  return (
+    <div className="rounded-lg bg-card border border-border p-6" data-testid="evaluation-summary">
+      <h2 className="text-lg font-serif font-bold border-b border-border pb-2 mb-4">평가 현황</h2>
+      <p className="mb-4 text-xs text-muted-foreground">
+        평가자 배정 없이 운영진·멘토 누구나 「모집 → 내 평가」에서 평가합니다. 서류 평가가 {application.minEvaluations ?? 1}건 모이면 '서류 검토 완료'가 됩니다.
+      </p>
+      <div className="space-y-6">
+        {parts.map((pt) => {
+          const evs = application.evaluations.filter((e) => e.stage === pt.stage);
+          if (pt.stage === "interview" && evs.length === 0 && !(application.interviewers ?? []).length) return null;
+          return (
+            <div key={pt.stage}>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h3 className="font-semibold">{pt.title} {evs.length}건</h3>
+                {evs.length ? (
+                  <span className="text-sm text-muted-foreground">
+                    종합 평균 <b className="text-foreground">{avg(evs.map((e) => e.overallScore))}</b>
+                    {pt.items.map((i) => ` · ${i.label} ${avg(evs.map((e) => legacy(e)[i.key]).filter((n): n is number => n != null))}`).join("")}
+                  </span>
+                ) : null}
+              </div>
+              {pt.stage === "interview" ? <InterviewersLine appId={appId} initial={application.interviewers ?? []} /> : null}
+              {evs.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">아직 평가가 없습니다.</p>
+              ) : (
+                <ul className="mt-3 space-y-3">
+                  {evs.map((e) => (
+                    <li key={e.id} className="rounded-md border border-border p-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium">{e.evaluatorName}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="tabular-nums">종합 {e.overallScore}</span>
+                          <Badge variant="outline" className="font-normal">{recommendationLabels[e.recommendation] ?? e.recommendation}</Badge>
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {pt.items.map((i) => `${i.label} ${legacy(e)[i.key] ?? "–"}`).join(" · ")}
+                      </div>
+                      {e.comment ? <p className="mt-2 whitespace-pre-wrap leading-relaxed">{e.comment}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+
+/** 면접관(설계 11 §3) — 예약된 칸에 되는 사람이 저절로 들어간다. 나도 들어가기/빠지기. */
+function InterviewersLine({ appId, initial }: { appId: number; initial: { userId: number; name: string; source: string }[] }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: me } = useAdminMe({ query: { retry: false, queryKey: getAdminMeQueryKey() } });
+  const [list, setList] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setList(initial), [initial]);
+  if (!list.length) return null;
+  const inIt = !!me && list.some((x) => x.userId === me.id);
+  const go = async (method: "POST" | "DELETE") => {
+    setBusy(true);
+    try {
+      const r = await api<{ items: typeof list }>(`/interview-grid/applications/${appId}/join`, { method });
+      setList(r.items);
+      queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(appId) });
+    } catch (e) {
+      toast({ title: "하지 못했습니다", description: e instanceof ApiError ? (e.data as { error?: string })?.error : undefined, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="interviewers">
+      <span>면접관: {list.map((x) => x.name + (x.source === "joined" ? "(직접)" : "")).join(", ")}</span>
+      <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={busy || !me} onClick={() => go(inIt ? "DELETE" : "POST")}>
+        {inIt ? "나는 빠지기" : "나도 들어가기"}
+      </Button>
     </div>
   );
 }

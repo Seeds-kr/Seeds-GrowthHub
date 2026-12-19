@@ -50,9 +50,9 @@ export default function EvaluatorDashboard() {
     <>
       <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <div>
-          <h1 className="text-3xl font-serif font-bold">내 평가 배정</h1>
+          <h1 className="text-3xl font-serif font-bold">내 평가</h1>
           <p className="text-sm text-muted-foreground mt-2">
-            나에게 배정된 지원서를 확인하고 평가서를 작성하세요.
+            심사 중인 지원서는 운영진·멘토 누구나 평가합니다. 서류 단계는 서류 평가, 면접이 잡힌 지원서는 면접 평가입니다.
           </p>
         </div>
         {!isLoading && items.length > 0 ? (
@@ -62,6 +62,8 @@ export default function EvaluatorDashboard() {
           </p>
         ) : null}
       </div>
+
+      <MyInterviews items={(data as (typeof data & { myInterviews?: MyInterview[] }) | undefined)?.myInterviews ?? []} />
 
       <div className="rounded-lg bg-card border border-border">
         <Table>
@@ -76,7 +78,7 @@ export default function EvaluatorDashboard() {
               <TableHead className="hidden sm:table-cell">학교</TableHead>
               <TableHead className="whitespace-nowrap">단계</TableHead>
               <TableHead className="whitespace-nowrap">평가서</TableHead>
-              <TableHead className="hidden sm:table-cell">배정일</TableHead>
+              <TableHead className="hidden sm:table-cell">지원일</TableHead>
               <TableHead className="whitespace-nowrap text-right">동작</TableHead>
             </TableRow>
           </TableHeader>
@@ -90,7 +92,7 @@ export default function EvaluatorDashboard() {
             ) : items.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                  배정된 지원서가 없습니다.
+                  지금 심사 중인 지원서가 없습니다.
                 </TableCell>
               </TableRow>
             ) : (
@@ -98,7 +100,7 @@ export default function EvaluatorDashboard() {
                 {todo.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="h-20 text-center text-muted-foreground">
-                      배정된 평가를 모두 마쳤습니다.
+                      남은 평가가 없습니다.
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -171,5 +173,35 @@ function AssignmentRow({ a, done }: { a: EvaluatorAssignmentItem; done?: boolean
         </Link>
       </TableCell>
     </TableRow>
+  );
+}
+
+
+type MyInterview = { applicationId: number; name: string; scheduledAt: string; locationOrLink: string | null };
+
+/** 내가 들어갈 면접(설계 11 §3) — 되는 시간을 칠한 칸에 지원자가 예약하면 여기 뜬다. */
+function MyInterviews({ items }: { items: MyInterview[] }) {
+  const evalHref = useEvaluationHref();
+  if (!items.length) return null;
+  return (
+    <section className="mb-6 rounded-lg border border-primary/40 bg-primary/5 p-4" data-testid="my-interviews">
+      <h2 className="mb-2 font-semibold">내가 들어갈 면접 {items.length}건</h2>
+      <ul className="divide-y divide-border/60">
+        {items.map((m) => (
+          <li key={m.applicationId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+            <span className="w-40 shrink-0 font-medium tabular-nums">
+              {new Date(m.scheduledAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}
+            </span>
+            <span className="min-w-0 flex-1">{m.name}</span>
+            {m.locationOrLink && /^https:\/\//i.test(m.locationOrLink) ? (
+              <a href={m.locationOrLink} target="_blank" rel="noreferrer" className="text-primary underline">면접 링크</a>
+            ) : m.locationOrLink ? (
+              <span className="text-muted-foreground">{m.locationOrLink}</span>
+            ) : null}
+            <Link href={evalHref(m.applicationId)} className="text-primary underline">지원서·평가</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -48,12 +48,8 @@ export default function EvaluatorApplicationDetail() {
     [data],
   );
   const [stage, setStage] = useState<EvaluationStage>("document_review");
-  // 새 평가는 빈 칸에서 시작한다. 전에는 모두 3 으로 차 있어서 안 고치고 내면 3점이 됐다.
-  const [motivationScore, setMotivationScore] = useState<number | null>(null);
-  const [problemAwarenessScore, setProblemAwarenessScore] = useState<number | null>(null);
-  const [initiativeScore, setInitiativeScore] = useState<number | null>(null);
-  const [collaborationScore, setCollaborationScore] = useState<number | null>(null);
-  const [fitScore, setFitScore] = useState<number | null>(null);
+  // 새 평가는 빈 칸에서 시작한다. 항목은 공고의 평가 기준(설계 11) — 서류·면접이 다르다.
+  const [scores, setScores] = useState<Record<string, number | null>>({});
   const [overallScore, setOverallScore] = useState<number | null>(null);
   const [recommendation, setRecommendation] = useState<Recommendation>("accept");
   const [comment, setComment] = useState("");
@@ -67,22 +63,30 @@ export default function EvaluatorApplicationDetail() {
 
   useEffect(() => {
     if (!data) return;
-    const existing = data.myEvaluations.find((e) => e.stage === stage);
+    const existing = data.myEvaluations.find((e) => e.stage === stage) as (typeof data.myEvaluations)[number] & { scores?: Record<string, number> } | undefined;
     if (existing) {
-      setMotivationScore(existing.motivationScore ?? null);
-      setProblemAwarenessScore(existing.problemAwarenessScore ?? null);
-      setInitiativeScore(existing.initiativeScore ?? null);
-      setCollaborationScore(existing.collaborationScore ?? null);
-      setFitScore(existing.fitScore ?? null);
+      setScores({ ...(existing.scores ?? {}) });
       setOverallScore(existing.overallScore);
       setRecommendation(existing.recommendation);
       setComment(existing.comment ?? "");
+    } else {
+      setScores({});
+      setOverallScore(null);
+      setRecommendation("accept");
+      setComment("");
     }
   }, [data, stage]);
 
-  const itemScores = [motivationScore, problemAwarenessScore, initiativeScore, collaborationScore, fitScore].filter(
-    (n): n is number => n != null,
-  );
+  type RubricItem = { key: string; label: string; description?: string; anchors?: Record<string, string | undefined> };
+  const extra = data as (typeof data & {
+    rubric?: { document: RubricItem[]; interview: RubricItem[] };
+    otherEvaluations?: { id: number; evaluatorName: string; stage: string; scores?: Record<string, number>; overallScore: number; recommendation: string; comment: string | null }[];
+    recruitmentTitle?: string | null;
+  }) | undefined;
+  const items: RubricItem[] = (stage === "interview" ? extra?.rubric?.interview : extra?.rubric?.document) ?? [];
+  const others = (extra?.otherEvaluations ?? []).filter((e) => e.stage === stage);
+
+  const itemScores = items.map((i) => scores[i.key]).filter((n): n is number => n != null);
   const itemAverage = itemScores.length ? itemScores.reduce((a, b) => a + b, 0) / itemScores.length : null;
 
   const handleSubmit = () => {
@@ -93,17 +97,14 @@ export default function EvaluatorApplicationDetail() {
     submit.mutate(
       {
         id: appId,
+        // 항목 점수는 scores 로 보낸다(생성된 요청 타입에는 없는 칸이라 넓혀 보낸다 — 서버가 따로 읽는다).
         data: {
           stage,
-          motivationScore,
-          problemAwarenessScore,
-          initiativeScore,
-          collaborationScore,
-          fitScore,
           overallScore,
           recommendation,
           comment: comment.trim() || null,
-        },
+          scores: Object.fromEntries(Object.entries(scores).filter(([, v]) => v != null)),
+        } as Parameters<typeof submit.mutate>[0]["data"],
       },
       {
         onSuccess: () => {
@@ -211,20 +212,30 @@ export default function EvaluatorApplicationDetail() {
             <Section label="기대하는 점" value={app.expectation} />
           </div>
 
-          <div className="rounded-lg bg-card border border-border p-6">
-            <h2 className="text-lg font-serif font-bold border-b border-border pb-2 mb-4">
-              내 배정 현황
-            </h2>
-            <ul className="space-y-2">
-              {data.myAssignments.map((a) => (
-                <li key={a.id} className="flex items-center justify-between text-sm">
-                  <span>{stageLabels[a.stage] ?? a.stage}</span>
-                  <Badge variant="outline" className="font-normal">
-                    {assignmentStatusLabels[a.status] ?? a.status}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+          {/* 다른 사람 평가 — 내 평가를 낸 뒤에만 보인다(설계 11 §2: 먼저 본 점수에 끌려가지 않게). */}
+          <div className="rounded-lg bg-card border border-border p-6" data-testid="other-evaluations">
+            <h2 className="text-lg font-serif font-bold border-b border-border pb-2 mb-4">다른 사람 평가</h2>
+            {!data.myEvaluations.some((e) => e.stage === stage) ? (
+              <p className="text-sm text-muted-foreground">내 평가를 저장하면 같은 단계의 다른 사람 평가가 여기 보입니다.</p>
+            ) : others.length === 0 ? (
+              <p className="text-sm text-muted-foreground">아직 다른 사람 평가가 없습니다.</p>
+            ) : (
+              <ul className="space-y-4">
+                {others.map((e) => (
+                  <li key={e.id} className="text-sm">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="font-medium">{e.evaluatorName}</span>
+                      <span className="tabular-nums">종합 {e.overallScore}</span>
+                      <Badge variant="outline" className="font-normal">{recommendationLabels[e.recommendation] ?? e.recommendation}</Badge>
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {items.map((i) => `${i.label} ${e.scores?.[i.key] ?? "–"}`).join(" · ")}
+                    </div>
+                    {e.comment ? <p className="mt-1 whitespace-pre-wrap leading-relaxed">{e.comment}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
@@ -260,11 +271,24 @@ export default function EvaluatorApplicationDetail() {
             )}
 
             <p className="text-xs text-muted-foreground">1 부족 · 2 아쉬움 · 3 보통 · 4 좋음 · 5 매우 우수. 같은 숫자를 다시 누르면 지워집니다(종합 점수 빼고).</p>
-            <ScoreInput label="동기" value={motivationScore} onChange={setMotivationScore} testId="input-motivation" />
-            <ScoreInput label="문제 인식" value={problemAwarenessScore} onChange={setProblemAwarenessScore} testId="input-problem" />
-            <ScoreInput label="주도성" value={initiativeScore} onChange={setInitiativeScore} testId="input-initiative" />
-            <ScoreInput label="협업" value={collaborationScore} onChange={setCollaborationScore} testId="input-collab" />
-            <ScoreInput label="적합도" value={fitScore} onChange={setFitScore} testId="input-fit" />
+            {items.map((it) => (
+              <div key={it.key}>
+                <ScoreInput
+                  label={it.label}
+                  value={scores[it.key] ?? null}
+                  onChange={(v) => setScores((s) => ({ ...s, [it.key]: v }))}
+                  testId={`input-score-${it.key}`}
+                />
+                {it.description || it.anchors?.["1"] || it.anchors?.["5"] ? (
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                    {it.description}
+                    {it.anchors?.["1"] ? ` · 1점: ${it.anchors["1"]}` : ""}
+                    {it.anchors?.["3"] ? ` · 3점: ${it.anchors["3"]}` : ""}
+                    {it.anchors?.["5"] ? ` · 5점: ${it.anchors["5"]}` : ""}
+                  </p>
+                ) : null}
+              </div>
+            ))}
             <ScoreInput
               label="종합 점수"
               required

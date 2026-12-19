@@ -27,10 +27,10 @@ const ADMIN = [
   "/admin/ops-dashboard", "/admin/people", "/admin/roles", "/admin/users",
   "/admin/media", "/admin/interviews", "/admin/attendance", "/admin/reports",
   "/admin/studies", "/admin/team-status", "/admin/audit-logs",
-  "/admin/recruitments", "/admin/ops-projects", "/admin/evaluations",
+  "/admin/recruitments", "/admin/ops-projects", "/admin/evaluations", "/admin/mail-templates",
 ];
 
-const MENTOR = ["/mentor", "/mentor/teams", "/mentor/feedback", "/mentor/profile"];
+const MENTOR = ["/mentor", "/mentor/teams", "/mentor/feedback", "/mentor/interview-times", "/mentor/profile"];
 const EVALUATOR = ["/evaluator"];
 const STUDENT = [
   "/student", "/student/sessions", "/student/assignments", "/student/announcements",

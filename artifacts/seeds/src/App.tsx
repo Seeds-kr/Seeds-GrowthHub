@@ -51,6 +51,7 @@ const AdminSiteContent = page(() => import("@/pages/admin/site-content"));
 
 const EvaluatorDashboard = page(() => import("@/pages/evaluator/dashboard"));
 const EvaluatorApplicationDetail = page(() => import("@/pages/evaluator/application-detail"));
+const MentorInterviewTimes = page(() => import("@/pages/mentor/interview-times"));
 
 const MentorDashboard = page(() => import("@/pages/mentor/dashboard"));
 const MentorTeams = page(() => import("@/pages/mentor/teams"));
@@ -85,6 +86,7 @@ const AdminFinance = page(() => import("@/pages/admin/finance"));
 const AdminOpsDashboard = page(() => import("@/pages/admin/ops-dashboard"));
 const AdminAuditLogs = page(() => import("@/pages/admin/audit-logs"));
 const AdminCommunications = page(() => import("@/pages/admin/communications"));
+const AdminMailTemplates = page(() => import("@/pages/admin/mail-templates"));
 const AdminStudies = page(() => import("@/pages/admin/studies"));
 const AdminTeamStatus = page(() => import("@/pages/admin/team-status"));
 const AdminDocuments = page(() => import("@/pages/admin/documents"));
@@ -227,6 +229,7 @@ function Router() {
       <Route path="/admin/evaluations/:id" component={EvaluatorApplicationDetail} />
       <Route path="/admin/audit-logs" component={AdminAuditLogs} />
       <Route path="/admin/communications" component={AdminCommunications} />
+      <Route path="/admin/mail-templates" component={AdminMailTemplates} />
       <Route path="/admin/studies" component={AdminStudies} />
       <Route path="/admin/team-status" component={AdminTeamStatus} />
       <Route path="/admin/users"><Redirect to="/admin/people" replace /></Route>
@@ -247,6 +250,7 @@ function Router() {
       <Route path="/mentor/projects/:id" component={MentorProjectDetail} />
       <Route path="/mentor/feedback" component={MentorFeedback} />
       <Route path="/mentor/profile" component={MentorProfile} />
+      <Route path="/mentor/interview-times" component={MentorInterviewTimes} />
 
       <Route path="/student/login" component={StudentLogin} />
       <Route path="/student" component={StudentDashboard} />

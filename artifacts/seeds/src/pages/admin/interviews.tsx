@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Mic, ArrowRight } from "lucide-react";
 import { api } from "@/lib/mvp3-api";
-import { InterviewSlots } from "@/components/recruit/InterviewSlots";
+import { InterviewGrid } from "@/components/recruit/InterviewGrid";
 
 /**
  * W8 — `/admin/interviews`.
@@ -95,11 +95,12 @@ export default function AdminInterviewsPage() {
           면접
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          면접 시간을 열고, 지원자가 고른 일정을 봅니다. 결과 입력은 지원서 상세에서 합니다.
+          운영진·멘토가 되는 시간을 칠하면 그 칸이 서류 합격자에게 열립니다. 아래는 예약된 면접 목록입니다.
         </p>
       </div>
 
-      <InterviewSlots />
+      {/* 면접관이 되는 시간을 칠하면 그 칸이 서류 합격자에게 열린다(설계 11 §3). 칸을 손으로 만들던 방식은 없앴다. */}
+      <InterviewGrid applicationHref={(id) => `/admin/applications/${id}`} />
 
       {data ? (
         <div className="mb-4 flex items-center gap-2 flex-wrap">

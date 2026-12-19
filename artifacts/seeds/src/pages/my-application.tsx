@@ -36,7 +36,8 @@ type Me = {
   };
   canBook: boolean;
 };
-type Slot = { id: number; startsAt: string; durationMin: number; remaining: number; mine: boolean };
+// id 가 null 이면 면접관이 칠한 표의 칸(설계 11 §3) — 시작 시각으로 고른다.
+type Slot = { id: number | null; startsAt: string; durationMin: number; remaining: number; mine: boolean };
 
 const kst = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", ...opts });
 const dayLabel = (iso: string) => kst(iso, { month: "long", day: "numeric", weekday: "short" });
@@ -101,7 +102,10 @@ export default function MyApplication() {
     qc.invalidateQueries({ queryKey: ["applicant-slots"] });
   };
   const book = useMutation({
-    mutationFn: (id: number) => api(`/applicant/interview-slots/${id}/book`, { method: "POST" }),
+    mutationFn: (s: Slot) =>
+      s.id != null
+        ? api(`/applicant/interview-slots/${s.id}/book`, { method: "POST" })
+        : api(`/applicant/interview-cells/book`, { method: "POST", body: { startsAt: s.startsAt } }),
     onSuccess: () => {
       setPicking(false);
       refresh();
@@ -263,10 +267,10 @@ export default function MyApplication() {
                             const full = s.remaining === 0 && !s.mine;
                             return (
                               <button
-                                key={s.id}
+                                key={s.startsAt}
                                 type="button"
                                 disabled={full || s.mine || book.isPending}
-                                onClick={() => book.mutate(s.id)}
+                                onClick={() => book.mutate(s)}
                                 className={`rounded-md border px-2 py-2.5 text-sm tabular-nums transition-colors ${
                                   s.mine
                                     ? "border-primary bg-primary text-primary-foreground"
@@ -275,7 +279,7 @@ export default function MyApplication() {
                                       : "hover:border-primary hover:bg-primary/5"
                                 }`}
                                 aria-label={`${dayLabel(s.startsAt)} ${timeLabel(s.startsAt)} ${s.mine ? "내 면접" : full ? "마감" : `남은 자리 ${s.remaining}`}`}
-                                data-testid={`slot-${s.id}`}
+                                data-testid={s.id != null ? `slot-${s.id}` : `slot-at-${s.startsAt}`}
                               >
                                 {timeLabel(s.startsAt)}
                                 <span className="block text-[11px] opacity-80">{s.mine ? "내 시간" : full ? "마감" : s.remaining > 1 ? `${s.remaining}자리` : "1자리"}</span>
