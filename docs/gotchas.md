@@ -81,3 +81,17 @@ drizzle 이 표 이름을 붙여 우연히 맞지만, 같은 방식으로 맞춰
   기대지 않는다. `pickCombobox` 는 `검증` 이 들어간 항목을 먼저 고른다.
 - 브랜치 시험(`REPO=<트리> bash ops/verify.sh`)은 `verify-branch.log` 에 쓰고 `verify.last`·실패 알림을
   건드리지 않는다. 전에는 브랜치 시험 실패가 '새벽 점검 실패' 알림으로 나갔다.
+
+## 송도 pnpm 은 12 다 — 그냥 `pnpm install` 은 ERR_PNPM_IGNORED_BUILDS 로 멈춘다
+
+로컬(10.x)과 달리 송도서버의 pnpm 은 12.25 이고, 빌드 스크립트 승인을 엄격히 따진다(`strictDepBuilds`).
+`@google/genai`·`esbuild`·`protobufjs` 의 빌드 스크립트가 승인 목록에 없어서 `pnpm install --frozen-lockfile`
+이 **에러로 끝난다**(2026-12-19, 노션식 편집기 `@tiptap/*` 를 처음 넣을 때). 그 셋은 빌드 스크립트 없이도 동작한다.
+
+**적용.**
+
+- 의존성이 바뀐 배포에서는 `pnpm install --frozen-lockfile --config.strict-dep-builds=false` 로 설치한다.
+- api-server 는 의존성을 번들한다 — 서버 쪽 새 패키지도 송도 설치를 거친다. 꼭 필요하지 않으면 Node 기본 모듈로
+  해결한다(결과 메일은 그래서 `node:tls` 로 직접 SMTP 를 말한다, `lib/mail.ts`).
+- 지원서 제출 응답은 **지원자로 로그인시킨다**(Set-Cookie). 운영진 쿠키로 API 를 부르는 스크립트·스토리에서
+  지원서를 내면 운영진 세션이 지원자로 바뀐다 — 따로 연 요청 컨텍스트로 낸다(fixtures·O12·O16).
