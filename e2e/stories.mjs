@@ -301,7 +301,8 @@ console.log("\n── 운영진 ────────────────
     await p.waitForTimeout(1600);
     await p.reload({ waitUntil: "networkidle" });
     await p.waitForTimeout(1400);
-    const after = (await p.locator('[data-testid="select-lifecycle"]').innerText()).trim();
+    // 새로고침하면 드롭다운이 다시 접힌다 — 펼치지 않고 「지금 단계」 표시로 본다.
+    const after = (await p.getByTestId("current-stage").innerText()).trim();
     if (after !== picked) throw new Error(`새로고침 후 안 남음: ${before} → ${picked} → ${after}`);
     return `${before} → ${picked} 저장 확인`;
   });
