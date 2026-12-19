@@ -9,7 +9,6 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -47,12 +46,13 @@ export default function EvaluatorApplicationDetail() {
     [data],
   );
   const [stage, setStage] = useState<EvaluationStage>("document_review");
-  const [motivationScore, setMotivationScore] = useState(3);
-  const [problemAwarenessScore, setProblemAwarenessScore] = useState(3);
-  const [initiativeScore, setInitiativeScore] = useState(3);
-  const [collaborationScore, setCollaborationScore] = useState(3);
-  const [fitScore, setFitScore] = useState(3);
-  const [overallScore, setOverallScore] = useState(3);
+  // 새 평가는 빈 칸에서 시작한다. 전에는 모두 3 으로 차 있어서 안 고치고 내면 3점이 됐다.
+  const [motivationScore, setMotivationScore] = useState<number | null>(null);
+  const [problemAwarenessScore, setProblemAwarenessScore] = useState<number | null>(null);
+  const [initiativeScore, setInitiativeScore] = useState<number | null>(null);
+  const [collaborationScore, setCollaborationScore] = useState<number | null>(null);
+  const [fitScore, setFitScore] = useState<number | null>(null);
+  const [overallScore, setOverallScore] = useState<number | null>(null);
   const [recommendation, setRecommendation] = useState<Recommendation>("accept");
   const [comment, setComment] = useState("");
 
@@ -67,18 +67,27 @@ export default function EvaluatorApplicationDetail() {
     if (!data) return;
     const existing = data.myEvaluations.find((e) => e.stage === stage);
     if (existing) {
-      setMotivationScore(existing.motivationScore ?? 3);
-      setProblemAwarenessScore(existing.problemAwarenessScore ?? 3);
-      setInitiativeScore(existing.initiativeScore ?? 3);
-      setCollaborationScore(existing.collaborationScore ?? 3);
-      setFitScore(existing.fitScore ?? 3);
+      setMotivationScore(existing.motivationScore ?? null);
+      setProblemAwarenessScore(existing.problemAwarenessScore ?? null);
+      setInitiativeScore(existing.initiativeScore ?? null);
+      setCollaborationScore(existing.collaborationScore ?? null);
+      setFitScore(existing.fitScore ?? null);
       setOverallScore(existing.overallScore);
       setRecommendation(existing.recommendation);
       setComment(existing.comment ?? "");
     }
   }, [data, stage]);
 
+  const itemScores = [motivationScore, problemAwarenessScore, initiativeScore, collaborationScore, fitScore].filter(
+    (n): n is number => n != null,
+  );
+  const itemAverage = itemScores.length ? itemScores.reduce((a, b) => a + b, 0) / itemScores.length : null;
+
   const handleSubmit = () => {
+    if (overallScore == null) {
+      toast({ title: "종합 점수를 골라 주세요", variant: "destructive" });
+      return;
+    }
     submit.mutate(
       {
         id: appId,
@@ -220,12 +229,20 @@ export default function EvaluatorApplicationDetail() {
               </Select>
             </div>
 
-            <ScoreInput label="동기 (1-5)" value={motivationScore} onChange={setMotivationScore} testId="input-motivation" />
-            <ScoreInput label="문제 인식 (1-5)" value={problemAwarenessScore} onChange={setProblemAwarenessScore} testId="input-problem" />
-            <ScoreInput label="주도성 (1-5)" value={initiativeScore} onChange={setInitiativeScore} testId="input-initiative" />
-            <ScoreInput label="협업 (1-5)" value={collaborationScore} onChange={setCollaborationScore} testId="input-collab" />
-            <ScoreInput label="적합도 (1-5)" value={fitScore} onChange={setFitScore} testId="input-fit" />
-            <ScoreInput label="종합 점수 (1-5) *" value={overallScore} onChange={setOverallScore} testId="input-overall" />
+            <p className="text-xs text-muted-foreground">1 부족 · 2 아쉬움 · 3 보통 · 4 좋음 · 5 매우 우수. 같은 숫자를 다시 누르면 지워집니다(종합 점수 빼고).</p>
+            <ScoreInput label="동기" value={motivationScore} onChange={setMotivationScore} testId="input-motivation" />
+            <ScoreInput label="문제 인식" value={problemAwarenessScore} onChange={setProblemAwarenessScore} testId="input-problem" />
+            <ScoreInput label="주도성" value={initiativeScore} onChange={setInitiativeScore} testId="input-initiative" />
+            <ScoreInput label="협업" value={collaborationScore} onChange={setCollaborationScore} testId="input-collab" />
+            <ScoreInput label="적합도" value={fitScore} onChange={setFitScore} testId="input-fit" />
+            <ScoreInput
+              label="종합 점수"
+              required
+              value={overallScore}
+              onChange={setOverallScore}
+              testId="input-overall"
+              hint={itemAverage != null ? `항목 평균 ${itemAverage.toFixed(1)}` : undefined}
+            />
 
             <div>
               <Label>추천 *</Label>
@@ -281,32 +298,62 @@ function Section({ label, value }: { label: string; value: string }) {
   );
 }
 
+const SCORE_WORD = ["", "부족", "아쉬움", "보통", "좋음", "매우 우수"];
+
+/**
+ * 1~5 를 숫자 칸(위아래 화살표) 대신 버튼 다섯 개로 고른다(2026-12-19 피드백).
+ * 한 번 누르면 끝나고, 무엇을 골랐는지가 한눈에 보인다.
+ */
 function ScoreInput({
   label,
   value,
   onChange,
   testId,
+  required = false,
+  hint,
 }: {
   label: string;
-  value: number;
-  onChange: (n: number) => void;
+  value: number | null;
+  onChange: (n: number | null) => void;
   testId?: string;
+  required?: boolean;
+  hint?: string;
 }) {
   return (
-    <div>
-      <Label>{label}</Label>
-      <Input
-        type="number"
-        min={1}
-        max={5}
-        value={value}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(Math.max(1, Math.min(5, n)));
-        }}
-        className="bg-background"
-        data-testid={testId}
-      />
+    <div role="radiogroup" aria-label={label} data-testid={testId}>
+      <div className="flex items-baseline justify-between gap-2">
+        <Label>
+          {label}
+          {required ? " *" : ""}
+        </Label>
+        <span className="text-xs text-muted-foreground">
+          {value ? `${value} · ${SCORE_WORD[value]}` : "고르지 않음"}
+          {hint ? ` (${hint})` : ""}
+        </span>
+      </div>
+      <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+        {[1, 2, 3, 4, 5].map((n) => {
+          const on = value === n;
+          return (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={`${n}점 ${SCORE_WORD[n]}`}
+              onClick={() => onChange(on && !required ? null : n)}
+              className={`h-10 rounded-md border text-sm font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                on
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-background hover:border-primary/60 hover:bg-primary/5"
+              }`}
+              data-testid={testId ? `${testId}-${n}` : undefined}
+            >
+              {n}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

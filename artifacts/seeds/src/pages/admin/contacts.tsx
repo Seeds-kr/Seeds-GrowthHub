@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/mvp3-api";
-import { CONTACT_KINDS, CONTACT_KIND_LABEL, PRIORITIES, type Contact, type ContactKind } from "@/lib/trackers";
+import { CONTACT_KINDS, CONTACT_KIND_LABEL, PRIORITIES, PRIORITY_LABEL, PRIORITY_NONE_LABEL, priorityLabel, type Contact, type ContactKind } from "@/lib/trackers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,7 +103,7 @@ export default function AdminContacts() {
                     </div>
                     <div className="text-xs text-muted-foreground">{[c.university, c.campus, c.department].filter(Boolean).filter((v) => !c.name.includes(v as string)).join(" · ")}</div>
                   </td>
-                  <td className="px-3 py-2">{c.priority ?? "—"}</td>
+                  <td className="px-3 py-2">{c.priority ? priorityLabel(c.priority) : "—"}</td>
                   <td className="px-3 py-2 text-xs">{[c.contactMethod, c.contactValue].filter(Boolean).join(" ") || <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 text-xs">{c.lastStatus ? <>{c.lastStatus}<span className="text-muted-foreground"> · {c.lastProject}</span></> : <span className="text-muted-foreground">—</span>}</td>
                 </tr>
@@ -167,8 +167,8 @@ function ContactDialog({ contact, open, defaultKind, onClose, onSaved }: { conta
               <Select value={f.priority} onValueChange={(v) => setF({ ...f, priority: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">—</SelectItem>
-                  {PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  <SelectItem value="none">{PRIORITY_NONE_LABEL}</SelectItem>
+                  {PRIORITIES.map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABEL[p]}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

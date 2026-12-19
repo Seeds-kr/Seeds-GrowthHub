@@ -5,6 +5,8 @@ import {
   CONTACT_KINDS,
   CONTACT_KIND_LABEL,
   PRIORITIES,
+  PRIORITY_LABEL,
+  PRIORITY_NONE_LABEL,
   contactLine,
   type Contact,
   type ContactKind,
@@ -157,10 +159,10 @@ function ItemRow({ t, x, staff, onPatch, onDelete }: { t: Tracker; x: TrackerIte
       </td>
       <td className="px-2 py-1.5">
         <Select value={x.priority ?? "none"} onValueChange={(v) => onPatch({ priority: v === "none" ? null : v })}>
-          <SelectTrigger className="h-8 w-16 text-xs" aria-label="우선순위"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-28 text-xs" aria-label="우선순위"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="none">—</SelectItem>
-            {PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+            <SelectItem value="none">{PRIORITY_NONE_LABEL}</SelectItem>
+            {PRIORITIES.map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABEL[p]}</SelectItem>)}
           </SelectContent>
         </Select>
       </td>
