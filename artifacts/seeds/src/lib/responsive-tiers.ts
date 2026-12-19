@@ -111,6 +111,7 @@ export const RESPONSIVE_TIERS: Record<string, ResponsiveTier> = {
   "/admin/meetings": "B",
   "/admin/finance": "B",
   "/admin/ops-dashboard": "B",
+  "/admin/evaluations": "B",
   "/admin/audit-logs": "B",
   "/admin/studies": "B",
   "/admin/team-status": "B",

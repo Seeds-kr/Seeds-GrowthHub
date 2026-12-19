@@ -222,6 +222,8 @@ function Router() {
       <Route path="/admin/tasks" component={AdminTasks} />
       <Route path="/admin/finance" component={AdminFinance} />
       <Route path="/admin/ops-dashboard" component={AdminOpsDashboard} />
+      {/* 「모집 → 내 평가」 탭(2026-12-19). 평가 목록 화면을 운영진 틀 안에서 그대로 쓴다 — 멘토는 /evaluator. */}
+      <Route path="/admin/evaluations" component={EvaluatorDashboard} />
       <Route path="/admin/audit-logs" component={AdminAuditLogs} />
       <Route path="/admin/communications" component={AdminCommunications} />
       <Route path="/admin/studies" component={AdminStudies} />
