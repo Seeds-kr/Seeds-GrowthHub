@@ -2,14 +2,14 @@ import { useSyncExternalStore } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Cohort } from "@/lib/mvp3-api";
-import { COHORT_STATUS_LABEL } from "@/lib/admin-labels";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Settings2 } from "lucide-react";
 
 /**
  * 「기수」 묶음의 기수 고르기(설계 12). 모든 탭이 같은 기수를 따른다.
  *
- * 고른 값은 이 브라우저에 남긴다("all" = 전체 기수). 처음에는 진행 중인 기수 → 없으면 가장 최근 기수.
+ * 고른 값은 이 브라우저에 남긴다("all" = 전체 기수). 처음에는 가장 최근 기수(시작일, 없으면 만든 날 기준).
+ * 기수 상태(준비 중·진행 중·완료)는 화면에서 없앴다(2026-12-19 사용자 결정 — 의미가 없다).
  * 남긴 기수가 지워졌으면 처음 규칙으로 돌아간다.
  */
 const KEY = "seeds-admin-cohort";
@@ -53,7 +53,6 @@ export type CohortScope = {
 
 function pickDefault(items: Cohort[]): Cohort | null {
   return (
-    items.find((c) => c.status === "active") ??
     [...items].sort((a, b) => (b.startDate ?? b.createdAt).localeCompare(a.startDate ?? a.createdAt))[0] ??
     null
   );
@@ -90,7 +89,7 @@ export function CohortSwitcher() {
         <SelectContent>
           {s.cohorts.map((c) => (
             <SelectItem key={c.id} value={String(c.id)}>
-              {c.name} <span className="ml-1 text-xs text-muted-foreground">{COHORT_STATUS_LABEL[c.status]}</span>
+              {c.name}
             </SelectItem>
           ))}
           <SelectItem value="all">전체 기수</SelectItem>

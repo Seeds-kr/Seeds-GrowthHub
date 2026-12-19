@@ -101,7 +101,8 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(cohortsTable)
-      .where(eq(cohortsTable.status, "active")),
+      // 기수 상태는 없앴다(2026-12-19) — '진행 중' = 종료일이 아직 지나지 않은 기수.
+      .where(sql`(${cohortsTable.endDate} is null or ${cohortsTable.endDate} >= current_date)`),
     db
       .select({
         id: cohortsTable.id,
@@ -113,7 +114,7 @@ router.get("/admin/dashboard", requireAdmin, async (_req, res) => {
       })
       .from(cohortsTable)
       .leftJoin(studentCohortsTable, eq(studentCohortsTable.cohortId, cohortsTable.id))
-      .where(eq(cohortsTable.status, "active"))
+      .where(sql`(${cohortsTable.endDate} is null or ${cohortsTable.endDate} >= current_date)`)
       .groupBy(cohortsTable.id)
       .orderBy(asc(cohortsTable.startDate)),
     db

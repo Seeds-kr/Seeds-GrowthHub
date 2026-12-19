@@ -1,14 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Cohort } from "@/lib/mvp3-api";
-import { COHORT_STATUSES, COHORT_STATUS_LABEL, COHORT_STATUS_TONE, formatKoreanDate, type CohortStatus } from "@/lib/admin-labels";
+import { formatKoreanDate } from "@/lib/admin-labels";
 import { Loader2 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useState } from "react";
 import { toast } from "@/hooks/use-toast";
@@ -18,7 +16,7 @@ export default function AdminCohorts() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Cohort | null>(null);
-  const [form, setForm] = useState({ name: "", description: "", startDate: "", endDate: "", status: "draft" as CohortStatus });
+  const [form, setForm] = useState({ name: "", description: "", startDate: "", endDate: "" });
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-cohorts"],
@@ -31,23 +29,22 @@ export default function AdminCohorts() {
         description: form.description || null,
         startDate: form.startDate || null,
         endDate: form.endDate || null,
-        status: form.status,
       };
       return editing ? api(`/admin/cohorts/${editing.id}`, { method: "PATCH", body }) : api(`/admin/cohorts`, { method: "POST", body });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-cohorts"] });
       setOpen(false); setEditing(null);
-      setForm({ name: "", description: "", startDate: "", endDate: "", status: "draft" });
+      setForm({ name: "", description: "", startDate: "", endDate: "" });
       toast({ title: "저장됨" });
     },
     onError: (e: any) => toast({ title: "실패", description: e?.data?.error ?? e.message, variant: "destructive" }),
   });
 
-  const openNew = () => { setEditing(null); setForm({ name: "", description: "", startDate: "", endDate: "", status: "draft" }); setOpen(true); };
+  const openNew = () => { setEditing(null); setForm({ name: "", description: "", startDate: "", endDate: "" }); setOpen(true); };
   const openEdit = (c: Cohort) => {
     setEditing(c);
-    setForm({ name: c.name, description: c.description ?? "", startDate: c.startDate ?? "", endDate: c.endDate ?? "", status: c.status as CohortStatus });
+    setForm({ name: c.name, description: c.description ?? "", startDate: c.startDate ?? "", endDate: c.endDate ?? "" });
     setOpen(true);
   };
 
@@ -59,21 +56,16 @@ export default function AdminCohorts() {
       </div>
       <div className="rounded-lg bg-card border border-border elev-1">
         <Table>
-          <TableHeader><TableRow><TableHead>이름</TableHead><TableHead>기간</TableHead><TableHead>상태</TableHead><TableHead></TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>이름</TableHead><TableHead>기간</TableHead><TableHead></TableHead></TableRow></TableHeader>
           <TableBody>
-            {isLoading ? <TableRow><TableCell colSpan={4} className="h-24 text-center"><Loader2 className="animate-spin mx-auto" /></TableCell></TableRow>
-            : data?.items.length === 0 ? <TableRow><TableCell colSpan={4} className="p-0">
+            {isLoading ? <TableRow><TableCell colSpan={3} className="h-24 text-center"><Loader2 className="animate-spin mx-auto" /></TableCell></TableRow>
+            : data?.items.length === 0 ? <TableRow><TableCell colSpan={3} className="p-0">
                 <EmptyState title="기수가 없습니다." />
               </TableCell></TableRow>
             : data?.items.map((c) => (
               <TableRow key={c.id}>
                 <TableCell className="font-medium">{c.name}</TableCell>
                 <TableCell className="text-sm">{formatKoreanDate(c.startDate)} ~ {formatKoreanDate(c.endDate)}</TableCell>
-                <TableCell>
-                  <Badge variant="outline" className={COHORT_STATUS_TONE[c.status as CohortStatus] ?? ""}>
-                    {COHORT_STATUS_LABEL[c.status as CohortStatus] ?? c.status}
-                  </Badge>
-                </TableCell>
                 <TableCell><Button variant="outline" size="sm" onClick={() => openEdit(c)}>수정</Button></TableCell>
               </TableRow>
             ))}
@@ -102,13 +94,6 @@ export default function AdminCohorts() {
                 <Label>종료일 <span className="text-muted-foreground font-normal">(선택)</span></Label>
                 <Input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>상태</Label>
-              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as CohortStatus })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{COHORT_STATUSES.map((s) => <SelectItem key={s} value={s}>{COHORT_STATUS_LABEL[s]}</SelectItem>)}</SelectContent>
-              </Select>
             </div>
           </div>
           <DialogFooter>
