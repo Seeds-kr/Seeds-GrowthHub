@@ -1,4 +1,5 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
+import { z } from "zod";
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import {
   db,
@@ -7,7 +8,9 @@ import {
   interviewsTable,
   recruitmentsTable,
   studentsTable,
+  interviewAvailabilityTable,
 } from "@workspace/db";
+import { assignInterviewers, availabilityByCell, clearAutoInterviewers, gridCells } from "../lib/interview-grid";
 import { requireApplicant } from "../lib/auth";
 import { mailInterviewBooked, PURGE_DAYS } from "../lib/recruit-mail";
 
@@ -116,15 +119,29 @@ router.get("/applicant/interview-slots", requireApplicant, async (req, res) => {
     .where(and(eq(interviewSlotsTable.recruitmentId, row.app.recruitmentId), gt(interviewSlotsTable.startsAt, new Date())))
     .orderBy(asc(interviewSlotsTable.startsAt));
   const mySlot = mine && mine.iv.status === "scheduled" ? mine.iv.slotId : null;
-  res.json({
-    items: slots.map((s) => ({
-      id: s.id,
-      startsAt: s.startsAt.toISOString(),
-      durationMin: s.durationMin,
-      remaining: Math.max(0, s.capacity - s.taken),
-      mine: s.id === mySlot,
-    })),
-  });
+  const myStart = mine && mine.iv.status === "scheduled" && mine.iv.scheduledAt ? mine.iv.scheduledAt.toISOString() : null;
+  const items = new Map<string, { id: number | null; startsAt: string; durationMin: number; remaining: number; mine: boolean }>();
+  for (const s of slots) {
+    const k = s.startsAt.toISOString();
+    items.set(k, { id: s.id, startsAt: k, durationMin: s.durationMin, remaining: Math.max(0, s.capacity - s.taken), mine: s.id === mySlot });
+  }
+  // 면접관이 칠한 표(설계 11 §3): 되는 사람이 최소 인원 이상인 미래 칸. 아직 칸 행이 없으면 고를 때 만든다.
+  const rec = row.rec;
+  let grid: { days: string[]; times: string[] } | null = null;
+  if (rec?.interviewStartOn) {
+    const g = gridCells(rec);
+    grid = { days: g.days, times: g.times };
+    const avail = await availabilityByCell(rec.id);
+    const now = Date.now();
+    for (const c of g.cells) {
+      const k = c.toISOString();
+      if (items.has(k) || c.getTime() <= now) continue;
+      if ((avail.get(k)?.length ?? 0) >= Math.max(1, rec.minInterviewers)) {
+        items.set(k, { id: null, startsAt: k, durationMin: rec.interviewSlotMin, remaining: 1, mine: k === myStart });
+      }
+    }
+  }
+  res.json({ items: [...items.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt)), grid });
 });
 
 class Refuse extends Error {
@@ -133,9 +150,52 @@ class Refuse extends Error {
   }
 }
 
+/** 면접관 표의 칸을 시작 시각으로 고른다(설계 11 §3). 칸 행이 없으면 여기서 만든다. */
+const CellBody = z.object({ startsAt: z.string().datetime({ offset: true }) }).strict();
+router.post("/applicant/interview-cells/book", requireApplicant, async (req, res) => {
+  const parsed = CellBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "입력을 확인해 주세요." }); return; }
+  const me = req.sessionUser!;
+  const row = await myApplication(me.id);
+  if (!row || !row.app.recruitmentId || !row.rec || !canBook(row.app)) {
+    res.status(409).json({ error: "지금은 면접 시간을 고를 수 없습니다.", code: "not_bookable" });
+    return;
+  }
+  const rec = row.rec;
+  const startsAt = new Date(parsed.data.startsAt);
+  const k = startsAt.toISOString();
+  if (!gridCells(rec).cells.some((c) => c.toISOString() === k)) { res.status(404).json({ error: "없는 면접 시간입니다.", code: "not_found" }); return; }
+  // 같은 칸을 두 사람이 동시에 만들지 않게 칸 단위로 잠근다.
+  const slotId = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${rec.id}, ${Math.floor(startsAt.getTime() / 60000)})`);
+    const [ex] = await tx
+      .select({ id: interviewSlotsTable.id })
+      .from(interviewSlotsTable)
+      .where(and(eq(interviewSlotsTable.recruitmentId, rec.id), eq(interviewSlotsTable.startsAt, startsAt)))
+      .limit(1);
+    if (ex) return ex.id;
+    const [{ n }] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(interviewAvailabilityTable)
+      .where(and(eq(interviewAvailabilityTable.recruitmentId, rec.id), eq(interviewAvailabilityTable.startsAt, startsAt)));
+    if (n < Math.max(1, rec.minInterviewers)) return null;
+    const [made] = await tx
+      .insert(interviewSlotsTable)
+      .values({ recruitmentId: rec.id, startsAt, durationMin: rec.interviewSlotMin, capacity: 1 })
+      .returning({ id: interviewSlotsTable.id });
+    return made.id;
+  });
+  if (!slotId) { res.status(409).json({ error: "이 시간은 더 이상 열려 있지 않습니다. 다른 시간을 골라 주세요.", code: "slot_closed" }); return; }
+  await bookSlot(req, res, slotId);
+});
+
 router.post("/applicant/interview-slots/:id/book", requireApplicant, async (req, res) => {
   const slotId = Number(req.params.id);
   if (!Number.isInteger(slotId)) { res.status(404).json({ error: "Not found" }); return; }
+  await bookSlot(req, res, slotId);
+});
+
+async function bookSlot(req: Request, res: Response, slotId: number) {
   const me = req.sessionUser!;
   const row = await myApplication(me.id);
   if (!row || !row.app.recruitmentId || !canBook(row.app)) {
@@ -179,6 +239,8 @@ router.post("/applicant/interview-slots/:id/book", requireApplicant, async (req,
         .update(applicationsTable)
         .set({ applicationStatus: "interview_scheduled", updatedAt: now })
         .where(eq(applicationsTable.id, app.id));
+      // 그 칸에 되는 면접관 전원을 이 면접에(설계 11 §3).
+      await assignInterviewers(tx, app.id, slot.recruitmentId, slot.startsAt);
       return { slot, place, same: false };
     });
     if (!booked.same) {
@@ -194,7 +256,7 @@ router.post("/applicant/interview-slots/:id/book", requireApplicant, async (req,
     if (err instanceof Refuse) { res.status(err.status).json({ error: err.message, code: err.code }); return; }
     throw err;
   }
-});
+}
 
 router.delete("/applicant/interview", requireApplicant, async (req, res) => {
   const row = await myApplication(req.sessionUser!.id);
@@ -219,6 +281,7 @@ router.delete("/applicant/interview", requireApplicant, async (req, res) => {
       .update(applicationsTable)
       .set({ applicationStatus: "interview", updatedAt: now })
       .where(eq(applicationsTable.id, row.app.id));
+    await clearAutoInterviewers(tx, row.app.id);
   });
   res.json({ ok: true });
 });
