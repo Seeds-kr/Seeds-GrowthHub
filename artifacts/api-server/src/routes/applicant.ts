@@ -168,6 +168,10 @@ router.post("/applicant/interview-cells/book", requireApplicant, async (req, res
   const startsAt = new Date(parsed.data.startsAt);
   const k = startsAt.toISOString();
   if (!gridCells(rec).cells.some((c) => c.toISOString() === k)) { res.status(404).json({ error: "없는 면접 시간입니다.", code: "not_found" }); return; }
+  if (!changeOpen(startsAt, rec.interviewChangeCutoffHours)) {
+    res.status(409).json({ error: `면접 시작 ${rec.interviewChangeCutoffHours}시간 전까지만 고를 수 있습니다.`, code: "book_closed" });
+    return;
+  }
   // 같은 칸을 두 사람이 동시에 만들지 않게 칸 단위로 잠근다.
   const slotId = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${rec.id}, ${Math.floor(startsAt.getTime() / 60000)})`);

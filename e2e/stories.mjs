@@ -1002,7 +1002,7 @@ console.log("\n── 운영진 ────────────────
     return "없는 리소스 → 404";
   });
 
-  await story("O20", "면접관이 되는 시간을 칠하면 그 칸이 서류 합격자에게 열리고, 예약하면 면접관이 된다", async () => {
+  await story("O20", "면접관이 되는 시간을 칠하면 그 칸이 서류 합격자에게 열리고, 예약된 면접에는 스스로 들어간다", async () => {
     need();
     // 설계 11 §3. 칸을 손으로 만들지 않는다 — 칠한 사람 수가 최소 인원 이상인 칸만 열린다.
     const call = async (ctx, path, init = {}) => {
@@ -1050,30 +1050,59 @@ console.log("\n── 운영진 ────────────────
       const off = await call(ctx, "/applicant/interview-cells/book", { method: "POST", data: { startsAt: at("10:40") } });
       if (off.status < 400) throw new Error("아무도 안 칠한 칸이 예약됐다");
 
+      // 처음 고르기도 마감(cutoff 시간 전까지) — 마감을 크게 하면 칸이 안 보이고 예약도 막힌다(2026-12-19).
+      await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { interviewChangeCutoffHours: 200 } });
+      const late = (await call(ctx, "/applicant/interview-slots")).j.items ?? [];
+      if (late.length) throw new Error(`마감 지난 칸이 지원자에게 보인다 ${late.length}개`);
+      const lateBook = await call(ctx, "/applicant/interview-cells/book", { method: "POST", data: { startsAt: at("10:00") } });
+      if (lateBook.status !== 409 || lateBook.j?.code !== "book_closed") throw new Error(`마감 지난 칸 예약이 ${lateBook.status} ${lateBook.j?.code}`);
+      await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { interviewChangeCutoffHours: 1 } });
+
       const book = await call(ctx, "/applicant/interview-cells/book", { method: "POST", data: { startsAt: at("10:00") } });
       if (book.status !== 200) throw new Error(`칸 예약 ${book.status} ${JSON.stringify(book.j)}`);
       const me = (await call(ctx, "/applicant/me")).j;
       if (me.interview?.locationOrLink !== link) throw new Error(`예약 뒤 링크 ${JSON.stringify(me.interview)}`);
       const myId = (await call(admin, "/admin/me")).j.id;
-      const ivs = (await call(admin, `/interview-grid/applications/${appId}/interviewers`)).j.items ?? [];
-      if (!ivs.some((x) => x.userId === myId)) throw new Error(`칠한 사람이 면접관으로 안 들어감 ${JSON.stringify(ivs)}`);
-      const lastOut = await call(admin, `/interview-grid/applications/${appId}/join`, { method: "DELETE" });
-      if (lastOut.status !== 409) throw new Error(`마지막 면접관이 빠졌다 (${lastOut.status})`);
+      const ivsOf = async () => (await call(admin, `/interview-grid/applications/${appId}/interviewers`)).j.items ?? [];
+      // 칠했다고 면접관이 되지 않는다 — 스스로 들어간다
+      if ((await ivsOf()).length) throw new Error(`예약하자마자 면접관이 정해졌다(강제 지정) ${JSON.stringify(await ivsOf())}`);
       const g2 = (await call(admin, `/interview-grid/${recId}`)).j;
-      if (!g2.cells[at("10:00")]?.booked?.length) throw new Error("표에 예약이 안 보임");
+      const bk = g2.cells[at("10:00")]?.booked?.[0];
+      if (!bk || bk.interviewers.length !== 0 || bk.iJoined) throw new Error(`표의 예약 정보 ${JSON.stringify(bk)}`);
+      if ((await call(admin, `/interview-grid/applications/${appId}/join`, { method: "POST" })).status !== 200) throw new Error("나도 들어가기 실패");
+      if (!(await ivsOf()).some((x) => x.userId === myId)) throw new Error("들어갔는데 면접관에 없음");
       const ev = await call(admin, "/evaluator/assignments");
       if (!(ev.j?.myInterviews ?? []).some((x) => x.applicationId === appId)) throw new Error("내가 들어갈 면접에 안 뜸");
+      if ((await call(admin, `/interview-grid/applications/${appId}/join`, { method: "DELETE" })).status !== 200) throw new Error("빠지기(혼자여도) 실패");
+      if ((await ivsOf()).length) throw new Error("빠졌는데 남아 있음");
+      await call(admin, `/interview-grid/applications/${appId}/join`, { method: "POST" });
 
-      // 화면: 면접 탭에 표가 있다
+      // 예약된 내 칸 지우기: 확인 없이는 409, 확인하면 지워지고 그 면접에서도 빠진다. 예약은 남는다.
+      const warn = await call(admin, `/interview-grid/${recId}/mine`, { method: "PUT", data: { cells: [at("10:20")] } });
+      if (warn.status !== 409 || warn.j?.code !== "booked_cells" || !warn.j.items?.length) throw new Error(`예약 칸 지우기 경고 ${warn.status} ${JSON.stringify(warn.j)}`);
+      const sure = await call(admin, `/interview-grid/${recId}/mine`, { method: "PUT", data: { cells: [at("10:20")], confirmBooked: true } });
+      if (sure.status !== 200 || sure.j?.leftInterviews !== 1) throw new Error(`확인 뒤 지우기 ${sure.status} ${JSON.stringify(sure.j)}`);
+      if ((await ivsOf()).some((x) => x.userId === myId)) throw new Error("칸을 지웠는데 면접관 지정이 남음");
+      const g3 = (await call(admin, `/interview-grid/${recId}`)).j;
+      if (!g3.cells[at("10:00")]?.booked?.length) throw new Error("칸을 지웠더니 예약까지 사라짐");
+
+      // 화면: 면접 탭에 표와 「예약된 면접」(면접관 없음·나도 들어가기)
       await p.goto(BASE + "/admin/interviews", { waitUntil: "networkidle" });
       await p.waitForTimeout(1200);
       if (!(await p.locator('[data-testid="interview-grid"]').count())) throw new Error("면접 탭에 시간 표가 없음");
+      const sel = p.getByTestId("interview-grid-recruitment");
+      await sel.click(); await p.waitForTimeout(300);
+      await p.getByRole("option", { name: `주행 면접 표 ${stamp}` }).click(); await p.waitForTimeout(1200);
+      const joinBtn = p.getByTestId(`booked-${appId}-join`);
+      if (!(await joinBtn.count())) throw new Error("예약된 면접 목록에 나도 들어가기 버튼이 없음");
+      await joinBtn.click(); await p.waitForTimeout(1200);
+      if (!(await p.getByTestId(`booked-${appId}-leave`).count())) throw new Error("화면에서 들어가기 뒤 빠지기 버튼으로 안 바뀜");
+      if (!(await ivsOf()).some((x) => x.userId === myId)) throw new Error("화면에서 들어갔는데 면접관에 없음");
 
       if ((await call(ctx, "/applicant/interview", { method: "DELETE" })).status !== 200) throw new Error("취소 실패");
-      const ivs2 = (await call(admin, `/interview-grid/applications/${appId}/interviewers`)).j.items ?? [];
-      if (ivs2.some((x) => x.source === "auto")) throw new Error("취소했는데 자동 면접관이 남음");
+      if ((await ivsOf()).length) throw new Error("취소했는데 면접관이 남음");
       await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { status: "closed" } });
-      return "3칸 표 → 안 칠하면 0칸 → 2칸 칠함 → 지원자에게 2칸(링크 숨김)·안 칠한 칸 거절 → 예약·링크 → 칠한 사람 = 면접관(마지막은 못 빠짐) → 표·내 면접에 보임 → 취소하면 면접관 비움";
+      return "3칸 표 → 안 칠하면 0칸 → 2칸 칠함 → 지원자에게 2칸(링크 숨김)·안 칠한 칸 거절 → 마감 지난 칸 숨김·예약 409 → 예약·링크 → 면접관 0명(강제 지정 없음) → 스스로 들어가기·빠지기 → 예약 칸 지우기 경고 409·확인하면 면접관 해제(예약은 남음) → 화면 들어가기 → 취소하면 면접관 비움";
     } finally {
       await ctx.dispose();
     }
