@@ -39,6 +39,11 @@ import { Button } from "@/components/ui/button";
  * 평가위원에게 의미 있는 것은 **내가 썼는가** 하나다.
  */
 export default function EvaluatorDashboard() {
+  return <EvaluatorDashboardBody />;
+}
+
+/** 멘토 「평가」 허브 안에서는 제목을 허브가 그리므로 hideTitle. */
+export function EvaluatorDashboardBody({ hideTitle = false }: { hideTitle?: boolean }) {
   const { data, isLoading } = useListMyAssignments();
   const [showDone, setShowDone] = useState(false);
 
@@ -49,12 +54,18 @@ export default function EvaluatorDashboard() {
   return (
     <>
       <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <div>
-          <h1 className="text-3xl font-serif font-bold">내 평가</h1>
-          <p className="text-sm text-muted-foreground mt-2">
+        {hideTitle ? (
+          <p className="text-sm text-muted-foreground">
             심사 중인 지원서는 운영진·멘토 누구나 평가합니다. 서류 단계는 서류 평가, 면접이 잡힌 지원서는 면접 평가입니다.
           </p>
-        </div>
+        ) : (
+          <div>
+            <h1 className="text-3xl font-serif font-bold">내 평가</h1>
+            <p className="text-sm text-muted-foreground mt-2">
+              심사 중인 지원서는 운영진·멘토 누구나 평가합니다. 서류 단계는 서류 평가, 면접이 잡힌 지원서는 면접 평가입니다.
+            </p>
+          </div>
+        )}
         {!isLoading && items.length > 0 ? (
           <p className="text-sm text-muted-foreground" data-testid="text-todo-count">
             아직 안 쓴 평가 <strong className="text-foreground">{todo.length}</strong>건

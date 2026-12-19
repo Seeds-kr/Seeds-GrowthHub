@@ -81,7 +81,9 @@ export const RESPONSIVE_TIERS: Record<string, ResponsiveTier> = {
   "/mentor/teams": "A",
   "/mentor/projects/:id": "A",
   "/mentor/feedback": "A",
-  "/mentor/interview-times": "A",
+  "/mentor/evaluations": "A",
+  "/mentor/evaluations/interviews": "A",
+  "/mentor/evaluations/applications/:id": "B",
   "/mentor/profile": "A",
 
   // ---- Admin — B (§6.2: /admin 목록 화면 · 상세 조회 · ops-dashboard) -----

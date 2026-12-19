@@ -30,8 +30,9 @@ const ADMIN = [
   "/admin/recruitments", "/admin/ops-projects", "/admin/evaluations", "/admin/mail-templates",
 ];
 
-const MENTOR = ["/mentor", "/mentor/teams", "/mentor/feedback", "/mentor/interview-times", "/mentor/profile"];
-const EVALUATOR = ["/evaluator"];
+const MENTOR = ["/mentor", "/mentor/teams", "/mentor/feedback", "/mentor/evaluations", "/mentor/evaluations/interviews", "/mentor/profile"];
+// /evaluator 는 2026-12-19 부터 역할에 맞는 틀로 넘기는 옛 주소라 순회하지 않는다(E1 이 넘김을 확인).
+const EVALUATOR = [];
 const STUDENT = [
   "/student", "/student/sessions", "/student/assignments", "/student/announcements",
   "/student/attendance", "/student/timeline", "/student/projects", "/student/studies",
