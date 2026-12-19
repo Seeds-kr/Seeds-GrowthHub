@@ -565,6 +565,7 @@ type AppWithRubric = {
   rubric?: { document: RubricItem[]; interview: RubricItem[] };
   minEvaluations?: number;
   interviewers?: { userId: number; name: string; source: string }[];
+  applicationStatus?: string;
 };
 
 /** 단계별 평가 모음: 건수·종합 평균·항목 평균, 그 아래 한 사람씩. 운영진만 모아 본다. */
@@ -590,7 +591,9 @@ function EvaluationSummary({ application, appId }: { application: AppWithRubric;
       <div className="space-y-6">
         {parts.map((pt) => {
           const evs = application.evaluations.filter((e) => e.stage === pt.stage);
-          if (pt.stage === "interview" && evs.length === 0 && !(application.interviewers ?? []).length) return null;
+          // 면접이 잡혔으면(면접관 0명이어도) 면접 칸을 보여 준다 — 면접관은 스스로 들어간다(2026-12-19).
+          const booked = application.applicationStatus === "interview_scheduled" || application.applicationStatus === "interview_completed";
+          if (pt.stage === "interview" && evs.length === 0 && !booked && !(application.interviewers ?? []).length) return null;
           return (
             <div key={pt.stage}>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -602,7 +605,7 @@ function EvaluationSummary({ application, appId }: { application: AppWithRubric;
                   </span>
                 ) : null}
               </div>
-              {pt.stage === "interview" ? <InterviewersLine appId={appId} initial={application.interviewers ?? []} /> : null}
+              {pt.stage === "interview" ? <InterviewersLine appId={appId} initial={application.interviewers ?? []} booked={booked} /> : null}
               {evs.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">아직 평가가 없습니다.</p>
               ) : (
@@ -633,15 +636,15 @@ function EvaluationSummary({ application, appId }: { application: AppWithRubric;
 }
 
 
-/** 면접관(설계 11 §3) — 예약된 칸에 되는 사람이 저절로 들어간다. 나도 들어가기/빠지기. */
-function InterviewersLine({ appId, initial }: { appId: number; initial: { userId: number; name: string; source: string }[] }) {
+/** 면접관(설계 11 §3) — 칠했다고 저절로 들어가지 않는다. 예약된 지원자를 보고 스스로 들어가기/빠지기. */
+function InterviewersLine({ appId, initial, booked }: { appId: number; initial: { userId: number; name: string; source: string }[]; booked: boolean }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: me } = useAdminMe({ query: { retry: false, queryKey: getAdminMeQueryKey() } });
   const [list, setList] = useState(initial);
   const [busy, setBusy] = useState(false);
   useEffect(() => setList(initial), [initial]);
-  if (!list.length) return null;
+  if (!list.length && !booked) return null;
   const inIt = !!me && list.some((x) => x.userId === me.id);
   const go = async (method: "POST" | "DELETE") => {
     setBusy(true);
@@ -657,7 +660,7 @@ function InterviewersLine({ appId, initial }: { appId: number; initial: { userId
   };
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="interviewers">
-      <span>면접관: {list.map((x) => x.name + (x.source === "joined" ? "(직접)" : "")).join(", ")}</span>
+      {list.length ? <span>면접관: {list.map((x) => x.name).join(", ")}</span> : <span className="font-medium text-destructive">면접관 없음</span>}
       <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={busy || !me} onClick={() => go(inIt ? "DELETE" : "POST")}>
         {inIt ? "나는 빠지기" : "나도 들어가기"}
       </Button>

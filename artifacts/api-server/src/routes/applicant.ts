@@ -10,7 +10,7 @@ import {
   studentsTable,
   interviewAvailabilityTable,
 } from "@workspace/db";
-import { assignInterviewers, availabilityByCell, clearAutoInterviewers, gridCells } from "../lib/interview-grid";
+import { availabilityByCell, clearInterviewers, gridCells } from "../lib/interview-grid";
 import { requireApplicant } from "../lib/auth";
 import { mailInterviewBooked, PURGE_DAYS } from "../lib/recruit-mail";
 
@@ -141,7 +141,10 @@ router.get("/applicant/interview-slots", requireApplicant, async (req, res) => {
       }
     }
   }
-  res.json({ items: [...items.values()].sort((a, b) => a.startsAt.localeCompare(b.startsAt)), grid });
+  // 마감(cutoff 시간 전)이 지난 칸은 고를 수 없으니 보이지 않는다. 내가 이미 고른 칸은 남긴다.
+  const cutoffH = rec?.interviewChangeCutoffHours ?? 24;
+  const open = [...items.values()].filter((x) => x.mine || changeOpen(new Date(x.startsAt), cutoffH));
+  res.json({ items: open.sort((a, b) => a.startsAt.localeCompare(b.startsAt)), grid, cutoffHours: cutoffH });
 });
 
 class Refuse extends Error {
@@ -165,6 +168,10 @@ router.post("/applicant/interview-cells/book", requireApplicant, async (req, res
   const startsAt = new Date(parsed.data.startsAt);
   const k = startsAt.toISOString();
   if (!gridCells(rec).cells.some((c) => c.toISOString() === k)) { res.status(404).json({ error: "없는 면접 시간입니다.", code: "not_found" }); return; }
+  if (!changeOpen(startsAt, rec.interviewChangeCutoffHours)) {
+    res.status(409).json({ error: `면접 시작 ${rec.interviewChangeCutoffHours}시간 전까지만 고를 수 있습니다.`, code: "book_closed" });
+    return;
+  }
   // 같은 칸을 두 사람이 동시에 만들지 않게 칸 단위로 잠근다.
   const slotId = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${rec.id}, ${Math.floor(startsAt.getTime() / 60000)})`);
@@ -214,6 +221,8 @@ async function bookSlot(req: Request, res: Response, slotId: number) {
         .for("update");
       if (!slot || slot.recruitmentId !== app.recruitmentId) throw new Refuse(404, "not_found", "없는 면접 시간입니다.");
       if (slot.startsAt.getTime() <= Date.now()) throw new Refuse(409, "slot_past", "이미 지난 시간입니다.");
+      // 처음 고를 때도 바꾸기·취소와 같은 마감(면접 cutoff 시간 전까지) — 2026-12-19.
+      if (!changeOpen(slot.startsAt, cutoff)) throw new Refuse(409, "book_closed", `면접 시작 ${cutoff}시간 전까지만 고를 수 있습니다.`);
 
       const [cur] = await tx.select().from(interviewsTable).where(eq(interviewsTable.applicationId, app.id)).limit(1);
       if (cur && cur.status === "scheduled" && cur.slotId === slotId) return { slot, same: true };
@@ -239,8 +248,8 @@ async function bookSlot(req: Request, res: Response, slotId: number) {
         .update(applicationsTable)
         .set({ applicationStatus: "interview_scheduled", updatedAt: now })
         .where(eq(applicationsTable.id, app.id));
-      // 그 칸에 되는 면접관 전원을 이 면접에(설계 11 §3).
-      await assignInterviewers(tx, app.id, slot.recruitmentId, slot.startsAt);
+      // 시간이 바뀌면 전 시간에 들어갔던 면접관은 빠진다. 새 시간의 면접관은 스스로 들어간다.
+      await clearInterviewers(tx, app.id);
       return { slot, place, same: false };
     });
     if (!booked.same) {
@@ -281,7 +290,7 @@ router.delete("/applicant/interview", requireApplicant, async (req, res) => {
       .update(applicationsTable)
       .set({ applicationStatus: "interview", updatedAt: now })
       .where(eq(applicationsTable.id, row.app.id));
-    await clearAutoInterviewers(tx, row.app.id);
+    await clearInterviewers(tx, row.app.id);
   });
   res.json({ ok: true });
 });

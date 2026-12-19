@@ -93,7 +93,7 @@ export default function MyApplication() {
   const showSlots = !!me.data?.canBook && (!me.data.interview || picking);
   const slots = useQuery({
     queryKey: ["applicant-slots"],
-    queryFn: () => api<{ items: Slot[] }>("/applicant/interview-slots"),
+    queryFn: () => api<{ items: Slot[]; cutoffHours?: number }>("/applicant/interview-slots"),
     enabled: showSlots,
     refetchInterval: showSlots ? 30_000 : false,
   });
@@ -252,7 +252,7 @@ export default function MyApplication() {
             {showSlots ? (
               <section className="mt-6 rounded-lg border p-6" data-testid="slot-picker">
                 <h3 className="font-semibold">면접 시간 고르기</h3>
-                <p className="mt-1 text-sm text-muted-foreground">선착순입니다. 원하는 시간을 누르면 바로 정해집니다.</p>
+                <p className="mt-1 text-sm text-muted-foreground">선착순입니다. 원하는 시간을 누르면 바로 정해집니다. 면접 시작 {slots.data?.cutoffHours ?? 24}시간 전까지 고르고 바꿀 수 있습니다.</p>
                 {slots.isLoading ? (
                   <div className="flex justify-center py-8"><Loader2 className="animate-spin text-muted-foreground" /></div>
                 ) : byDay.length === 0 ? (

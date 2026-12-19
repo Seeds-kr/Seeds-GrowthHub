@@ -10,7 +10,10 @@ import { Loader2 } from "lucide-react";
  *  - 「내 시간」: 끌어서 칠하기(마우스) / 눌러서 켜고 끄기(휴대폰). 멈추면 저장.
  *  - 「모두」: 칸마다 되는 사람 수(색 농도)와 이름, 예약된 지원자.
  * 되는 사람이 공고의 최소 면접관 수 이상인 칸이 서류 합격자에게 열린다.
+ * 칠했다고 면접관이 되지는 않는다 — 아래 「예약된 면접」에서 스스로 들어간다(2026-12-19).
+ * 예약이 잡힌 내 칸을 지우면 경고하고, 그래도 지우면 그 면접에서도 빠진다.
  */
+type Booked = { applicationId: number; name: string; interviewers: { userId: number; name: string }[]; iJoined: boolean };
 type GridResp = {
   recruitment: {
     id: number;
@@ -21,11 +24,13 @@ type GridResp = {
   };
   days: string[];
   times: string[];
-  cells: Record<string, { count: number; names: string[]; mine: boolean; booked: { applicationId: number; name: string }[] }>;
+  cells: Record<string, { count: number; names: string[]; mine: boolean; booked: Booked[] }>;
   canEdit: boolean;
 };
 
 const cellIso = (day: string, time: string) => new Date(`${day}T${time}:00+09:00`).toISOString();
+const fmtCell = (iso: string) =>
+  new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
 const dayLabel = (d: string) =>
   new Date(`${d}T00:00:00+09:00`).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short" });
 
@@ -58,15 +63,38 @@ export function InterviewGrid({ applicationHref }: { applicationHref?: (id: numb
 
   // 멈추면 저장(통째로 보낸다).
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const confirmed = useRef(false); // 예약된 칸 지우기를 이미 확인받았는가
+  const resetFromServer = () => {
+    loadedFor.current = "";
+    qc.invalidateQueries({ queryKey: ["interview-grid", recId] });
+  };
+  const put = (cells: string[], confirmBooked: boolean) =>
+    api<{ leftInterviews?: number }>(`/interview-grid/${recId}/mine`, { method: "PUT", body: { cells, ...(confirmBooked ? { confirmBooked: true } : {}) } });
   const save = (next: Set<string>) => {
     if (timer.current) clearTimeout(timer.current);
     setStatus("저장 중…");
     timer.current = setTimeout(async () => {
+      const cells = [...next];
       try {
-        await api(`/interview-grid/${recId}/mine`, { method: "PUT", body: { cells: [...next] } });
-        setStatus(`저장됨 · 내 칸 ${next.size}개`);
+        let r: { leftInterviews?: number };
+        try {
+          r = await put(cells, confirmed.current);
+        } catch (e) {
+          const d = e instanceof ApiError ? (e.data as { code?: string; items?: { startsAt: string; name: string }[] }) : null;
+          if (d?.code !== "booked_cells") throw e;
+          const list = (d.items ?? []).map((x) => `· ${fmtCell(x.startsAt)} ${x.name}`).join("\n");
+          if (!window.confirm(`지우려는 시간에 예약된 면접이 있습니다.\n${list}\n\n그래도 지우면 그 면접에서 나도 면접관에서 빠집니다. 지울까요?`)) {
+            setStatus("지우지 않았습니다");
+            resetFromServer();
+            return;
+          }
+          r = await put(cells, true);
+        }
+        confirmed.current = false;
+        setStatus(`저장됨 · 내 칸 ${next.size}개${r.leftInterviews ? ` · 면접 ${r.leftInterviews}건에서 빠짐` : ""}`);
         qc.invalidateQueries({ queryKey: ["interview-grid", recId] });
       } catch (e) {
+        confirmed.current = false;
         setStatus(e instanceof ApiError ? ((e.data as { error?: string })?.error ?? "저장하지 못했습니다") : "저장하지 못했습니다");
       }
     }, 700);
@@ -74,6 +102,13 @@ export function InterviewGrid({ applicationHref }: { applicationHref?: (id: numb
 
   // 끌어서 칠하기: 누른 칸의 반대 상태로 지나가는 칸을 모두 맞춘다.
   const painting = useRef<null | boolean>(null);
+  /** 예약이 잡힌 내 칸을 끄려면 먼저 묻는다(끌어서는 못 끈다). */
+  const askOff = (k: string) => {
+    const b = grid.data?.cells[k]?.booked ?? [];
+    if (!window.confirm(`${fmtCell(k)}에 ${b.map((x) => x.name).join(", ")} 면접이 잡혀 있습니다.\n지우면 이 면접에서 나도 면접관에서 빠집니다. 지울까요?`)) return false;
+    confirmed.current = true;
+    return true;
+  };
   const apply = (k: string, on: boolean) => {
     setMine((prev) => {
       if (prev.has(k) === on) return prev;
@@ -110,8 +145,8 @@ export function InterviewGrid({ applicationHref }: { applicationHref?: (id: numb
         <div>
           <h2 className="text-lg font-semibold">면접 가능한 시간</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            되는 시간을 칠해 두면, 면접관이 {g?.recruitment.minInterviewers ?? 1}명 이상 되는 칸이 서류 합격자에게 열리고 선착순으로 예약됩니다.
-            예약되면 그 칸에 되는 사람이 면접관이 됩니다.
+            서류 발표 전까지 되는 시간을 모두 칠해 주세요. {g?.recruitment.minInterviewers ?? 1}명 이상 되는 칸이 서류 합격자에게 열리고 선착순으로 예약됩니다.
+            칠했다고 면접관이 되지는 않습니다 — 아래 「예약된 면접」에서 들어갈 면접을 직접 고릅니다.
           </p>
         </div>
         <div className="w-60">
@@ -195,14 +230,21 @@ export function InterviewGrid({ applicationHref }: { applicationHref?: (id: numb
                             if (mode === "all") { setPicked(k); return; }
                             if (!editable) return;
                             if (e.pointerType === "mouse") {
+                              if (isMine && booked && !askOff(k)) return;
                               painting.current = !isMine;
                               apply(k, !isMine);
                             }
                           }}
-                          onPointerEnter={() => { if (editable && painting.current !== null) apply(k, painting.current); }}
+                          onPointerEnter={() => {
+                            if (!editable || painting.current === null) return;
+                            if (!painting.current && booked) return; // 예약된 칸은 끌어서 안 지워진다
+                            apply(k, painting.current);
+                          }}
                           onClick={(e) => {
                             // 휴대폰·키보드: 눌러서 한 칸씩
-                            if (editable && (e.nativeEvent as PointerEvent).pointerType !== "mouse") apply(k, !isMine);
+                            if (!editable || (e.nativeEvent as PointerEvent).pointerType === "mouse") return;
+                            if (isMine && booked && !askOff(k)) return;
+                            apply(k, !isMine);
                           }}
                           data-testid={`grid-cell-${d}-${t}`}
                         >
@@ -232,11 +274,85 @@ export function InterviewGrid({ applicationHref }: { applicationHref?: (id: numb
           ) : null}
         </div>
       ) : null}
+      {g ? <BookedList g={g} mine={mine} applicationHref={applicationHref} onChanged={() => qc.invalidateQueries({ queryKey: ["interview-grid", recId] })} /> : null}
+
       <p className="mt-3 text-xs text-muted-foreground">
         {mode === "mine"
           ? "마우스는 끌어서 여러 칸을 한 번에, 휴대폰은 눌러서 한 칸씩 켜고 끕니다. 멈추면 저장됩니다."
           : "색이 진할수록 되는 사람이 많습니다. 아래 주황 줄은 예약된 칸입니다. 칸을 누르면 누가 되는지 보입니다."}
       </p>
     </section>
+  );
+}
+
+
+/**
+ * 예약된 면접 — 면접관은 여기서 지원자를 보고 스스로 들어간다(강제 지정 없음, 2026-12-19).
+ * 면접관이 없는 면접은 눈에 띄게 표시한다.
+ */
+function BookedList({
+  g,
+  mine,
+  applicationHref,
+  onChanged,
+}: {
+  g: GridResp;
+  mine: Set<string>;
+  applicationHref?: (id: number) => string;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState<number | null>(null);
+  const [err, setErr] = useState("");
+  const rows = Object.entries(g.cells)
+    .flatMap(([k, c]) => c.booked.map((b) => ({ k, b })))
+    .sort((x, y) => x.k.localeCompare(y.k));
+  const toggle = async (b: Booked) => {
+    setBusy(b.applicationId);
+    setErr("");
+    try {
+      await api(`/interview-grid/applications/${b.applicationId}/join`, { method: b.iJoined ? "DELETE" : "POST" });
+      onChanged();
+    } catch (e) {
+      setErr(e instanceof ApiError ? ((e.data as { error?: string })?.error ?? "하지 못했습니다") : "하지 못했습니다");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const empty = rows.filter((r) => r.b.interviewers.length === 0).length;
+  return (
+    <div className="mt-5 border-t pt-4" data-testid="booked-interviews">
+      <h3 className="font-semibold">
+        예약된 면접 {rows.length}건
+        {empty ? <span className="ml-2 text-sm font-medium text-destructive">면접관 없음 {empty}건</span> : null}
+      </h3>
+      {rows.length === 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground">아직 예약한 지원자가 없습니다.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-border/60">
+          {rows.map(({ k, b }) => (
+            <li key={b.applicationId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm" data-testid={`booked-${b.applicationId}`}>
+              <span className="w-36 shrink-0 font-medium tabular-nums">{fmtCell(k)}</span>
+              <span className="min-w-0 flex-1">
+                {applicationHref ? <Link href={applicationHref(b.applicationId)} className="underline">{b.name}</Link> : b.name}
+                {mine.has(k) ? <span className="ml-2 text-xs text-primary">내가 되는 시간</span> : null}
+              </span>
+              <span className={`text-xs ${b.interviewers.length ? "text-muted-foreground" : "font-medium text-destructive"}`}>
+                {b.interviewers.length ? `면접관: ${b.interviewers.map((x) => x.name).join(", ")}` : "면접관 없음"}
+              </span>
+              <button
+                type="button"
+                disabled={busy === b.applicationId}
+                onClick={() => toggle(b)}
+                className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${b.iJoined ? "hover:bg-muted" : "border-primary text-primary hover:bg-primary/5"}`}
+                data-testid={`booked-${b.applicationId}-${b.iJoined ? "leave" : "join"}`}
+              >
+                {b.iJoined ? "나는 빠지기" : "나도 들어가기"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {err ? <p className="mt-1 text-xs text-destructive">{err}</p> : null}
+    </div>
   );
 }
