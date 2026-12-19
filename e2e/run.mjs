@@ -234,7 +234,9 @@ if (ADMIN_EMAIL && ADMIN_PASSWORD) {
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return hit ? `${hit.tagName.toLowerCase()}${hit.closest("[data-no-drag]") ? "[no-drag]" : ""}` : "none";
       });
-      await source.dragTo(page.getByTestId(target));
+      // 놓는 곳은 대상 열의 위쪽. 열들은 격자라 키가 가장 긴 열(할 일 14개 — 운영 프로젝트 할 일)에
+      // 맞춰 늘어나고, 그 한가운데는 화면 밖이라 끄는 도중에 스크롤되며 드롭이 빗나간다.
+      await source.dragTo(page.getByTestId(target), { targetPosition: { x: 40, y: 30 } });
       await page.waitForTimeout(1500);
       const after = await columnOf(id);
       record("drag moves card between columns", after === target, `${before} -> ${after} (잡은 곳 ${at})`);
