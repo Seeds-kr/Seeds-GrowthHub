@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
@@ -51,6 +51,16 @@ router.get("/admin/feedback", requireAdmin, async (req, res) => {
   }
   if (targetId) filters.push(eq(feedbackTable.targetId, targetId));
   if (studentId) filters.push(eq(feedbackTable.studentId, studentId));
+  // 「기수」 묶음의 기수 고르기(설계 12). 없으면 전체.
+  const cohortId = Number(req.query.cohortId);
+  const byCohort = Number.isInteger(cohortId) && cohortId > 0;
+  // 그 기수의 학생·팀·모임·활동 기록에 대한 피드백.
+  if (byCohort)
+    filters.push(sql`(${feedbackTable.studentId} in (select student_id from student_cohorts where cohort_id = ${cohortId})
+      or (${feedbackTable.targetType} = 'student' and ${feedbackTable.targetId} in (select student_id from student_cohorts where cohort_id = ${cohortId}))
+      or (${feedbackTable.targetType} = 'project' and ${feedbackTable.targetId} in (select id from projects where cohort_id = ${cohortId}))
+      or (${feedbackTable.targetType} = 'session' and ${feedbackTable.targetId} in (select id from sessions where cohort_id = ${cohortId}))
+      or (${feedbackTable.targetType} = 'activity_record' and ${feedbackTable.targetId} in (select id from activity_records where cohort_id = ${cohortId})))`);
   const rows = await db
     .select({
       f: feedbackTable,

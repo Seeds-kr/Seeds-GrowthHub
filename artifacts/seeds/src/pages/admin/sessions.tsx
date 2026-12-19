@@ -1,4 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCohortScope } from "@/lib/cohort-scope";
+import { AttendanceSummary } from "@/pages/admin/attendance";
 import { api, type Cohort, type Program, type SessionItem } from "@/lib/mvp3-api";
 import { Loader2 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -69,7 +71,8 @@ export default function AdminSessions() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<SessionItem | null>(null);
-  const [filterCohort, setFilterCohort] = useState("all");
+  const scope = useCohortScope();
+  const filterCohort = scope.cohortId ? String(scope.cohortId) : "all";
   const [filterStatus, setFilterStatus] = useState("all");
   const [form, setForm] = useState({
     cohortId: "", programId: "", title: "", description: "",
@@ -84,6 +87,7 @@ export default function AdminSessions() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin-sessions", filterCohort, filterStatus],
     queryFn: () => api<{ items: SessionItem[] }>(`/admin/sessions?${params.toString()}`),
+    enabled: scope.ready,
   });
   const { data: cohorts } = useQuery({ queryKey: ["admin-cohorts"], queryFn: () => api<{ items: Cohort[] }>("/admin/cohorts") });
   const { data: programs } = useQuery({ queryKey: ["admin-programs"], queryFn: () => api<{ items: Program[] }>("/admin/programs") });
@@ -123,7 +127,7 @@ export default function AdminSessions() {
 
   const openNew = () => {
     setEditing(null);
-    setForm({ cohortId: "", programId: "", title: "", description: "", scheduledAt: "", durationMinutes: "60", locationOrLink: "", sessionType: "workshop", status: "scheduled", ownerId: "", prepStatus: "not_started", isPublished: true });
+    setForm({ cohortId: scope.cohortId ? String(scope.cohortId) : "", programId: "", title: "", description: "", scheduledAt: "", durationMinutes: "60", locationOrLink: "", sessionType: "workshop", status: "scheduled", ownerId: "", prepStatus: "not_started", isPublished: true });
     setOpen(true);
   };
   const openEdit = (s: SessionItem) => {
@@ -145,17 +149,10 @@ export default function AdminSessions() {
   return (
     <>
       <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold">모임 관리</h1>
+        <h1 className="text-3xl font-serif font-bold">모임·출석</h1>
         <Button onClick={openNew}>+ 새 모임</Button>
       </div>
       <div className="rounded-lg bg-card border border-border p-4 mb-6 flex gap-4">
-        <Select value={filterCohort} onValueChange={setFilterCohort}>
-          <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">전체 기수</SelectItem>
-            {cohorts?.items.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
         <Select value={filterStatus} onValueChange={setFilterStatus}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -306,6 +303,8 @@ export default function AdminSessions() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* 출석 입력은 모임 상세, 기수 단위 집계는 여기 아래(설계 12: 출석 집계 탭을 합침). */}
+      <div className="mt-10"><AttendanceSummary embedded /></div>
     </>
   );
 }

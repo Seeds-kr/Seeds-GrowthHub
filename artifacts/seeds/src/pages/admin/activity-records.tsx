@@ -1,3 +1,4 @@
+import { useCohortScope } from "@/lib/cohort-scope";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   api, ACTIVITY_SOURCES, ACTIVITY_SOURCE_LABEL,
@@ -20,8 +21,15 @@ import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
 
 export default function AdminActivityRecords() {
+  return <ActivityRecordsSection />;
+}
+
+/** 「기수 → 기록」 의 활동 기록(설계 12). 기수는 탭 줄 고르기를 따른다. */
+export function ActivityRecordsSection({ embedded = false }: { embedded?: boolean }) {
   const qc = useQueryClient();
-  const [filters, setFilters] = useState({ studentId: "", cohortId: "", programId: "", sourceType: "", tagId: "" });
+  const scope = useCohortScope();
+  const [own, setFilters] = useState({ studentId: "", cohortId: "", programId: "", sourceType: "", tagId: "" });
+  const filters = { ...own, cohortId: scope.cohortId ? String(scope.cohortId) : "" };
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ActivityRecord | null>(null);
   const [form, setForm] = useState({
@@ -32,6 +40,7 @@ export default function AdminActivityRecords() {
 
   const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString();
   const { data, isLoading } = useQuery({
+    enabled: scope.ready,
     queryKey: ["admin-activity-records", filters],
     queryFn: () =>
         api<{ items: ActivityRecord[]; total: number; truncated: boolean }>(
@@ -63,14 +72,14 @@ export default function AdminActivityRecords() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-activity-records"] }); toast({ title: "삭제됨" }); },
   });
 
-  const openNew = () => { setEditing(null); setForm({ studentId: "", cohortId: "", programId: "", sourceType: "manual", title: "", description: "", visibility: "admin_only" }); setOpen(true); };
+  const openNew = () => { setEditing(null); setForm({ studentId: "", cohortId: scope.cohortId ? String(scope.cohortId) : "", programId: "", sourceType: "manual", title: "", description: "", visibility: "admin_only" }); setOpen(true); };
   const openEdit = (r: ActivityRecord) => { setEditing(r); setForm({ studentId: String(r.studentId), cohortId: String(r.cohortId), programId: r.programId ? String(r.programId) : "", sourceType: r.sourceType, title: r.title, description: r.description ?? "", visibility: r.visibility }); setOpen(true); };
 
   return (
     <>
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-serif font-bold">활동 기록</h1>
+          {embedded ? <h2 className="text-lg font-semibold">활동 기록</h2> : <h1 className="text-3xl font-serif font-bold">활동 기록</h1>}
           {/* 활동 기록은 학생 수 × 활동 수로 자라는 유일한 목록이다. 서버가
               상한까지만 주므로, 잘렸으면 그 사실과 좁히는 방법을 알린다. */}
           {!isLoading && data ? (
@@ -91,10 +100,6 @@ export default function AdminActivityRecords() {
         <Select value={filters.studentId || "all"} onValueChange={(v) => setFilters({ ...filters, studentId: v === "all" ? "" : v })}>
           <SelectTrigger><SelectValue placeholder="학생" /></SelectTrigger>
           <SelectContent><SelectItem value="all">학생 전체</SelectItem>{students?.items.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
-        </Select>
-        <Select value={filters.cohortId || "all"} onValueChange={(v) => setFilters({ ...filters, cohortId: v === "all" ? "" : v })}>
-          <SelectTrigger><SelectValue placeholder="기수" /></SelectTrigger>
-          <SelectContent><SelectItem value="all">기수 전체</SelectItem>{cohorts?.items.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={filters.programId || "all"} onValueChange={(v) => setFilters({ ...filters, programId: v === "all" ? "" : v })}>
           <SelectTrigger><SelectValue placeholder="프로그램" /></SelectTrigger>

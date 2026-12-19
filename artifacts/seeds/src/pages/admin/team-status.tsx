@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, LayoutGrid, AlertCircle } from "lucide-react";
 import { api } from "@/lib/mvp3-api";
+import { useCohortScope } from "@/lib/cohort-scope";
 
 type TeamStatus = "good" | "watch" | "risk" | "blocked";
 
@@ -28,10 +29,17 @@ const COLUMNS: { key: TeamStatus | "none"; label: string; style: string }[] = [
 ];
 
 export default function AdminTeamStatus() {
+  return <TeamStatusBoard />;
+}
+
+/** 「기수 → 팀」 위에 붙는 신호판(설계 12). embedded 면 제목을 작게. */
+export function TeamStatusBoard({ embedded = false }: { embedded?: boolean }) {
+  const scope = useCohortScope();
   const { data, isLoading } = useQuery({
-    queryKey: ["admin-team-status"],
+    queryKey: ["admin-team-status", scope.query],
     queryFn: () =>
-      api<{ items: Row[]; byStatus: Record<string, number> }>("/admin/team-status"),
+      api<{ items: Row[]; byStatus: Record<string, number> }>(`/admin/team-status${scope.query ? `?${scope.query}` : ""}`),
+    enabled: scope.ready,
   });
 
   const bucket = (k: string) =>
@@ -41,9 +49,15 @@ export default function AdminTeamStatus() {
     <>
       <div className="space-y-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold">
-            <LayoutGrid className="h-6 w-6 text-primary" />팀 상태 보드
-          </h1>
+          {embedded ? (
+            <h2 className="flex items-center gap-2 text-lg font-semibold">
+              <LayoutGrid className="h-5 w-5 text-primary" />팀 상태
+            </h2>
+          ) : (
+            <h1 className="flex items-center gap-2 text-2xl font-bold">
+              <LayoutGrid className="h-6 w-6 text-primary" />팀 상태 보드
+            </h1>
+          )}
           <p className="text-sm text-muted-foreground">
             담당 멘토가 남긴 최신 상태체크 기준입니다. 개입 타이밍을 잡기 위한 신호이며
             학생 평가가 아닙니다 — <strong>학생에게는 노출되지 않습니다.</strong>

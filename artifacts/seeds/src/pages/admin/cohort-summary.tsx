@@ -8,7 +8,11 @@ import { ResourceMissing } from "@/components/ResourceMissing";
 
 export default function AdminCohortSummary() {
   const [, params] = useRoute("/admin/cohorts/:id/summary");
-  const id = Number(params?.id);
+  return <CohortSummaryBody id={Number(params?.id)} />;
+}
+
+/** 기수 요약 — 「기수 → 기록」 의 '기수 요약' 보기에서도 쓴다(설계 12). */
+export function CohortSummaryBody({ id, embedded = false }: { id: number; embedded?: boolean }) {
   const { data, isLoading } = useQuery({
     queryKey: ["admin-cohort-summary", id],
     queryFn: () => api<CohortSummary>(`/admin/cohorts/${id}/summary`),
@@ -25,7 +29,11 @@ export default function AdminCohortSummary() {
     );
   return (
     <>
-      <h1 className="text-3xl font-serif font-bold mb-4">{data.cohort.name} · 활동 요약</h1>
+      {embedded ? (
+        <h2 className="text-lg font-semibold mb-4">{data.cohort.name} · 활동 요약</h2>
+      ) : (
+        <h1 className="text-3xl font-serif font-bold mb-4">{data.cohort.name} · 활동 요약</h1>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
         <Card className=""><CardHeader><CardTitle className="text-sm">학생 수</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{data.studentCount}</CardContent></Card>
         <Card className=""><CardHeader><CardTitle className="text-sm">프로젝트 수</CardTitle></CardHeader><CardContent className="text-2xl font-bold">{data.projectCount}</CardContent></Card>

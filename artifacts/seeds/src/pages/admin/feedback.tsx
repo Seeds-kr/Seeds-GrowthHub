@@ -1,3 +1,4 @@
+import { useCohortScope } from "@/lib/cohort-scope";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   api, FEEDBACK_TARGETS, FEEDBACK_TARGET_LABEL,
@@ -21,8 +22,15 @@ import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
 
 export default function AdminFeedback() {
+  return <FeedbackSection />;
+}
+
+/** 「기수 → 기록」 의 피드백(설계 12). 고른 기수의 학생·팀·모임·활동 기록에 대한 것. */
+export function FeedbackSection({ embedded = false }: { embedded?: boolean }) {
   const qc = useQueryClient();
-  const [filters, setFilters] = useState({ targetType: "", studentId: "" });
+  const scope = useCohortScope();
+  const [own, setFilters] = useState({ targetType: "", studentId: "" });
+  const filters = { ...own, cohortId: scope.cohortId ? String(scope.cohortId) : "" };
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     targetType: "student" as FeedbackTarget, targetId: "", studentId: "",
@@ -33,6 +41,7 @@ export default function AdminFeedback() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin-feedback", filters],
     queryFn: () => api<{ items: FeedbackItem[] }>(`/admin/feedback${qs ? `?${qs}` : ""}`),
+    enabled: scope.ready,
   });
   const { data: students } = useQuery({ queryKey: ["admin-students"], queryFn: () => api<{ items: Student[] }>("/admin/students") });
 
@@ -53,7 +62,7 @@ export default function AdminFeedback() {
   return (
     <>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold">피드백</h1>
+        {embedded ? <h2 className="text-lg font-semibold">피드백</h2> : <h1 className="text-3xl font-serif font-bold">피드백</h1>}
         <Button onClick={() => { setForm({ targetType: "student", targetId: "", studentId: "", feedbackType: "general", content: "", visibility: "admin_only" }); setOpen(true); }}>+ 새 피드백</Button>
       </div>
 

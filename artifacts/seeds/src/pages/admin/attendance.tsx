@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2, ClipboardList } from "lucide-react";
+import { useCohortScope } from "@/lib/cohort-scope";
 import { api, type Cohort } from "@/lib/mvp3-api";
 
 /**
@@ -51,13 +52,13 @@ function rateStyle(rate: number | null): string {
 }
 
 export default function AdminAttendancePage() {
-  const [cohortId, setCohortId] = useState<string>("");
+  return <AttendanceSummary />;
+}
 
-  const { data: cohorts } = useQuery({
-    queryKey: ["admin-cohorts"],
-    queryFn: () => api<{ items: Cohort[]; total: number }>("/admin/cohorts"),
-  });
-  const cohortList = cohorts?.items ?? [];
+/** 기수 출석 집계 — 「기수 → 모임·출석」 아래에 붙는다(설계 12). 기수는 탭 줄의 고르기를 따른다. */
+export function AttendanceSummary({ embedded = false }: { embedded?: boolean }) {
+  const scope = useCohortScope();
+  const cohortId = scope.cohortId ? String(scope.cohortId) : "";
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-attendance", cohortId],
@@ -68,34 +69,25 @@ export default function AdminAttendancePage() {
   return (
     <>
       <div className="mb-6">
-        <h1 className="text-3xl font-serif font-bold flex items-center gap-2">
-          <ClipboardList className="w-7 h-7 text-primary" />
-          출석 집계
-        </h1>
+        {embedded ? (
+          <h2 className="text-lg font-semibold flex items-center gap-2">
+            <ClipboardList className="w-5 h-5 text-primary" />
+            출석 집계
+          </h2>
+        ) : (
+          <h1 className="text-3xl font-serif font-bold flex items-center gap-2">
+            <ClipboardList className="w-7 h-7 text-primary" />
+            출석 집계
+          </h1>
+        )}
         <p className="text-sm text-muted-foreground mt-1">
           기수 단위 집계입니다. 출석 입력은 모임 상세 화면에서 합니다.
         </p>
       </div>
 
-      <div className="mb-4 flex items-center gap-2 flex-wrap">
-        <Label className="text-xs">기수</Label>
-        <Select value={cohortId} onValueChange={setCohortId}>
-          <SelectTrigger className="w-56 h-9">
-            <SelectValue placeholder="기수를 선택하세요" />
-          </SelectTrigger>
-          <SelectContent>
-            {cohortList.map((c) => (
-              <SelectItem key={c.id} value={String(c.id)}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
       {cohortId === "" ? (
         <div className="border border-dashed border-border rounded p-12 text-center text-muted-foreground">
-          기수를 선택하면 학생별 출석률이 표시됩니다.
+          위쪽 기수 고르기에서 기수를 하나 고르면 학생별 출석률이 표시됩니다.
         </div>
       ) : isLoading ? (
         <Loader2 className="w-6 h-6 animate-spin" />

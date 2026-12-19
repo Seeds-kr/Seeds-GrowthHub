@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCohortScope } from "@/lib/cohort-scope";
 import { api, type Cohort, type Program, type AssignmentItem } from "@/lib/mvp3-api";
 import { TASK_STATUSES, TASK_STATUS_LABEL, TASK_STATUS_TONE, formatKoreanDateTime, type TaskStatus } from "@/lib/admin-labels";
 import { EyeOff, Loader2, Send } from "lucide-react";
@@ -17,12 +18,22 @@ import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
 
 export default function AdminAssignments() {
+  return <AssignmentsSection />;
+}
+
+/** 「기수 → 공지·과제」 의 과제 부분(설계 12). 고른 기수의 과제. */
+export function AssignmentsSection({ embedded = false }: { embedded?: boolean }) {
+  const scope = useCohortScope();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<AssignmentItem | null>(null);
   const [form, setForm] = useState({ cohortId: "", programId: "", title: "", description: "", dueAt: "", status: "draft" as TaskStatus });
 
-  const { data, isLoading } = useQuery({ queryKey: ["admin-assignments"], queryFn: () => api<{ items: AssignmentItem[] }>("/admin/assignments") });
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-assignments", scope.query],
+    queryFn: () => api<{ items: AssignmentItem[] }>(`/admin/assignments${scope.query ? `?${scope.query}` : ""}`),
+    enabled: scope.ready,
+  });
   const { data: cohorts } = useQuery({ queryKey: ["admin-cohorts"], queryFn: () => api<{ items: Cohort[] }>("/admin/cohorts") });
   const { data: programs } = useQuery({ queryKey: ["admin-programs"], queryFn: () => api<{ items: Program[] }>("/admin/programs") });
 
@@ -56,7 +67,7 @@ export default function AdminAssignments() {
     onError: (e: any) => toast({ title: "실패", description: e?.data?.error ?? e.message, variant: "destructive" }),
   });
 
-  const openNew = () => { setEditing(null); setForm({ cohortId: "", programId: "", title: "", description: "", dueAt: "", status: "draft" }); setOpen(true); };
+  const openNew = () => { setEditing(null); setForm({ cohortId: scope.cohortId ? String(scope.cohortId) : "", programId: "", title: "", description: "", dueAt: "", status: "draft" }); setOpen(true); };
   const openEdit = (a: AssignmentItem) => {
     setEditing(a);
     setForm({
@@ -70,8 +81,8 @@ export default function AdminAssignments() {
 
   return (
     <>
-      <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold">과제 관리</h1>
+      <div className={`${embedded ? "mb-3" : "mb-8"} flex items-center justify-between`}>
+        {embedded ? <h2 className="text-lg font-semibold">과제</h2> : <h1 className="text-3xl font-serif font-bold">과제 관리</h1>}
         <Button onClick={openNew}>+ 새 과제</Button>
       </div>
       <div className="rounded-lg bg-card border border-border elev-1">

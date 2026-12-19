@@ -80,12 +80,17 @@ export default function AdminStudentDetail() {
       <div className="mb-6">
         <Link href="/admin/students" className="text-sm text-muted-foreground hover:text-primary">← 학생 목록</Link>
       </div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-3">
         <h1 className="text-3xl font-serif font-bold">{s.name}</h1>
         <Button variant="outline" className="" onClick={() => setActive.mutate(!s.isActive)}>
           {s.isActive ? "비활성화" : "활성화"}
         </Button>
       </div>
+      {/* 이 학생의 성장 기록(설계 12: 「성장 기록」 묶음을 없애고 학생 상세로) — 타임라인 = 활동 기록·회고·산출물·피드백 */}
+      <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="이 학생의 기록" data-testid="student-growth-links">
+        <Link href={`/admin/students/${s.id}/timeline`}><Button size="sm" variant="secondary">타임라인</Button></Link>
+        <Link href={`/admin/students/${s.id}/report`}><Button size="sm" variant="secondary">리포트</Button></Link>
+      </nav>
       <div className="grid md:grid-cols-2 gap-6 mb-6">
         <Card className=""><CardHeader><CardTitle>프로필</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
           <div>이메일: {s.email}</div><div>전화: {s.phone ?? "-"}</div><div>학교: {s.school ?? "-"}</div>

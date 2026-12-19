@@ -444,8 +444,12 @@ console.log("\n── 운영진 ────────────────
 
   await story("O9", "과제를 만들어 학생에게 낸다", async () => {
     need();
+    // 설계 12: 과제는 「기수 → 공지·과제」 탭. 옛 주소 /admin/assignments 는 거기로 넘어간다.
     await p.goto(BASE + "/admin/assignments", { waitUntil: "networkidle" });
     await p.waitForTimeout(900);
+    if (!p.url().includes("/admin/announcements")) throw new Error(`옛 과제 주소가 공지·과제로 안 넘어감: ${p.url()}`);
+    await p.getByTestId("notices-view-task").click();
+    await p.waitForTimeout(500);
     const title = `주행 과제 ${Date.now()}`;
     await openCreateForm(p);
     const text = p.locator('input:visible:not([type="checkbox"]):not([type="datetime-local"])').first();
@@ -903,7 +907,7 @@ console.log("\n── 운영진 ────────────────
 
   await story("O19", "운영진 메뉴가 하는 일 8개로 묶이고, 묶음 안은 탭으로 오간다", async () => {
     need();
-    // 2026-12-19: 메뉴 32개 → 묶음 8개(홈·모집·기수 운영·성장 기록·운영진 업무·사람·재정·설정 · 기록).
+    // 2026-12-19: 메뉴 32개 → 묶음 8개 → (설계 12) 성장 기록을 「기수」에 흡수해 7개.
     // 주소는 그대로라 상세 화면은 부모 탭에 붙어 있어야 한다.
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.goto(BASE + "/admin/applications", { waitUntil: "networkidle" });
@@ -913,6 +917,7 @@ console.log("\n── 운영진 ────────────────
     if (!(await tabs.count())) throw new Error("모집 묶음에 탭 줄이 없음");
     const tabText = await tabs.innerText();
     for (const t of ["공고", "지원서", "내 평가", "면접"]) if (!tabText.includes(t)) throw new Error(`모집 탭에 '${t}' 없음: ${tabText}`);
+    if (!tabText.trim().startsWith("지원서")) throw new Error(`모집 첫 탭이 지원서가 아님(자주 쓸 순서): ${tabText}`);
     if ((await tabs.locator('[aria-selected="true"]').innerText()).trim().split("\n")[0] !== "지원서") throw new Error("지금 탭(지원서) 표시가 안 됨");
     await tabs.getByRole("tab", { name: /내 평가/ }).click();
     await p.waitForURL(/\/admin\/evaluations$/, { timeout: 8000 });
@@ -928,11 +933,50 @@ console.log("\n── 운영진 ────────────────
       await p.waitForURL(/\/admin\/evaluations$/, { timeout: 8000 });
       if (!(await p.getByTestId("admin-hub-tabs").count())) throw new Error("평가에서 돌아왔더니 운영진 틀이 사라짐");
     }
-    // 상세 화면도 부모 탭에 붙는다
+    // 기수 관리 화면도 「기수」 묶음에 붙는다(설계 12)
     await p.goto(BASE + "/admin/cohorts", { waitUntil: "networkidle" });
+    await p.waitForTimeout(600);
     const cohortTabs = await p.getByTestId("admin-hub-tabs").innerText();
-    for (const t of ["학생", "팀 프로젝트", "모임", "과제", "공지"]) if (!cohortTabs.includes(t)) throw new Error(`기수 운영 탭에 '${t}' 없음`);
-    return `묶음 ${hubs.length}개 · 모집 탭(공고·지원서·내 평가·면접)·지금 탭 표시 · 내 평가가 운영진 틀 안 · 기수 운영 탭`;
+    const want = ["팀", "모임·출석", "공지·과제", "학생", "스터디", "기록"];
+    for (const t of want) if (!cohortTabs.includes(t)) throw new Error(`기수 탭에 '${t}' 없음: ${cohortTabs}`);
+    if (!cohortTabs.trim().startsWith("팀")) throw new Error(`기수 첫 탭이 팀이 아님: ${cohortTabs}`);
+    if (hubs.some((h) => h.includes("성장 기록"))) throw new Error("성장 기록 묶음이 아직 있음");
+    return `묶음 ${hubs.length}개 · 모집 첫 탭 지원서 · 내 평가가 운영진 틀 안 · 기수 6탭(첫 탭 팀)`;
+  });
+
+  await story("O22", "기수를 고르면 「기수」의 모든 탭이 그 기수를 따른다", async () => {
+    need();
+    // 설계 12. 탭 줄 맨 앞 기수 고르기 — 한 번 고르면 다른 탭으로 가도 그대로, 옛 주소는 새 자리로.
+    await p.goto(BASE + "/admin/projects", { waitUntil: "networkidle" });
+    await p.waitForTimeout(900);
+    const sw = p.getByTestId("cohort-switcher");
+    if (!(await sw.count())) throw new Error("기수 고르기가 없음");
+    const first = (await sw.innerText()).trim();
+    if (!/검증 기수/.test(first)) throw new Error(`처음 잡힌 기수가 진행 중 기수(검증 기수)가 아님: ${first}`);
+    if (!(await p.locator("text=검증 팀 A").count())) throw new Error("팀 탭에 그 기수의 팀(검증 팀 A)이 없음");
+    await sw.click();
+    await p.waitForTimeout(300);
+    await p.getByRole("option", { name: "전체 기수" }).click();
+    await p.waitForTimeout(800);
+    await p.getByTestId("admin-hub-tabs").getByRole("tab", { name: "학생" }).click();
+    await p.waitForTimeout(900);
+    const kept = (await p.getByTestId("cohort-switcher").innerText()).trim();
+    if (!kept.includes("전체 기수")) throw new Error(`다른 탭으로 가니 기수가 바뀜: ${kept}`);
+    // 되돌려 두기(뒤 스토리가 진행 중 기수를 기대)
+    await p.getByTestId("cohort-switcher").click();
+    await p.waitForTimeout(300);
+    await p.getByRole("option", { name: /검증 기수/ }).click();
+    await p.waitForTimeout(500);
+    const moves = [["/admin/team-status", "/admin/projects"], ["/admin/attendance", "/admin/sessions"], ["/admin/reports", "/admin/records"], ["/admin/feedback", "/admin/records"]];
+    for (const [from, to] of moves) {
+      await p.goto(BASE + from, { waitUntil: "networkidle" });
+      await p.waitForTimeout(500);
+      if (!new URL(p.url()).pathname.startsWith(to)) throw new Error(`${from} → ${p.url()} (기대 ${to})`);
+    }
+    await p.goto(BASE + "/admin/records", { waitUntil: "networkidle" });
+    await p.waitForTimeout(900);
+    if (!(await p.locator("text=활동 요약").count())) throw new Error("기록 탭 기수 요약이 안 보임");
+    return `처음 = ${first} · 팀 목록 그 기수 · 전체 기수로 바꾸고 학생 탭 이동해도 유지 · 옛 주소 4개 넘김 · 기록 기수 요약`;
   });
 
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {
