@@ -346,10 +346,24 @@ console.log("\n── 운영진 ────────────────
 
   await story("O4", "모임을 만들고 출석을 체크한다", async () => {
     need();
+    // 예전에는 메뉴의 「출석 집계」 탭 링크(/admin/attendance)에 걸려 통과했다 — 모임이 하나도 없어도.
+    // 설계 12 로 그 탭이 「모임·출석」에 합쳐지며 드러났다(2026-12-19). 이제 모임을 직접 만들고 그 모임의 출석을 연다.
+    const cohorts = await p.request.fetch(BASE + "/api/admin/cohorts").then((r) => r.json());
+    const cohort = (cohorts.items ?? []).find((c) => c.name === "검증 기수");
+    if (!cohort) throw blocked("픽스처 검증 기수가 없음");
+    const title = `주행 모임 ${Date.now()}`;
+    const made = await p.request.fetch(BASE + "/api/admin/sessions", { method: "POST", data: {
+      cohortId: cohort.id, title, scheduledAt: new Date(Date.now() + 86_400_000).toISOString(), durationMinutes: 60,
+      sessionType: "workshop", status: "scheduled", isPublished: true,
+    } });
+    if (made.status() >= 300) throw new Error(`모임 만들기 ${made.status()}`);
     await p.goto(BASE + "/admin/sessions", { waitUntil: "networkidle" });
     await p.waitForTimeout(900);
-    const links = p.locator('a[href*="/attendance"], a[href^="/admin/sessions/"]');
-    if ((await links.count()) === 0) throw new Error("세션 목록에서 출석 화면으로 가는 링크가 없음");
+    const row = p.locator("tr").filter({ hasText: title });
+    if (!(await row.count())) throw new Error("만든 모임이 「모임·출석」 목록(진행 중 기수)에 없음");
+    if (!(await p.locator("text=출석 집계").count())) throw new Error("모임·출석 화면에 출석 집계가 없음");
+    const links = row.locator('a[href$="/attendance"]');
+    if ((await links.count()) === 0) throw new Error("모임 줄에 출석 화면으로 가는 링크가 없음");
     await links.first().click();
     await p.waitForTimeout(1200);
     const controls = await p.locator('select:visible, button:visible').count();
