@@ -45,6 +45,11 @@ export type Meeting = {
   linkedObjectType: string | null;
   linkedObjectId: number | null;
   opsProjectId?: number | null;
+  /** 사용자가 만든 유형(없으면 일반) · 계정에서 고른 참석자(2026-12-19) */
+  categoryId?: number | null;
+  categoryName?: string | null;
+  participantUserIds?: number[];
+  participantUsers?: { id: number; name: string }[];
   createdBy: number | null;
   createdAt: string;
   updatedAt: string;

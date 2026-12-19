@@ -2,10 +2,9 @@ import { OpsProjectSelect } from "@/components/ops/OpsProjectSelect";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import ReactMarkdown from "react-markdown";
-import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
+import { NotionEditor } from "@/components/editor/NotionEditor";
+import { useAutosave, autosaveLabel } from "@/hooks/use-autosave";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DesktopOnly } from "@/components/DesktopOnly";
-import { useIsDesktop } from "@/hooks/use-desktop";
 import { api, ApiError } from "@/lib/mvp3-api";
 import {
   type DocumentDetail,
@@ -48,6 +47,87 @@ import {
   History,
 } from "lucide-react";
 
+/**
+ * 노션처럼 바로 쓰는 문서(2026-12-19 피드백). 운영진 누구나 들어와서 쓰면 잠깐 멈출 때마다 저장된다.
+ * 같은 사람이 이어서 고치는 동안은 판을 하나로 합친다(서버, 10분). 그사이 다른 사람이 고쳤으면 묻는다.
+ */
+function LiveDocument({ data }: { data: DocumentDetail }) {
+  const qc = useQueryClient();
+  const save = useAutosave(`/admin/documents/${data.id}`, data.updatedAt);
+  const [title, setTitle] = useState(data.title);
+  const [content, setContent] = useState(data.contentMd);
+  const [docType, setDocType] = useState(data.docType);
+  const [visibility, setVisibility] = useState(data.visibility);
+  const [isTemplate, setIsTemplate] = useState(data.isTemplate);
+
+  useEffect(() => {
+    if (save.status.kind === "saved") qc.invalidateQueries({ queryKey: ["admin-documents"] });
+  }, [save.status, qc]);
+
+  const takeTheirs = () => {
+    if (save.status.kind !== "conflict") return;
+    const c = save.status.current as unknown as DocumentDetail;
+    setTitle(c.title);
+    setContent(c.contentMd);
+    setDocType(c.docType);
+    setVisibility(c.visibility);
+    setIsTemplate(c.isTemplate);
+    save.acceptTheirs(c.updatedAt);
+  };
+
+  return (
+    <div className="mx-auto mb-10 max-w-3xl">
+      <div className="mb-1 text-right text-xs text-muted-foreground" aria-live="polite" data-testid="autosave-status">
+        {autosaveLabel(save.status)}
+      </div>
+      {save.status.kind === "conflict" ? (
+        <div className="mb-4 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm dark:bg-amber-950/30" role="alert">
+          <p className="font-medium">이 문서를 그사이 다른 사람이 고쳤습니다.</p>
+          <p className="mt-1 text-xs text-muted-foreground">내가 쓴 내용은 아직 저장되지 않았습니다. 어느 쪽을 남길지 골라 주세요.</p>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" variant="outline" onClick={takeTheirs}>그 사람이 고친 내용 불러오기</Button>
+            <Button size="sm" onClick={save.overwrite}>내 내용으로 덮기</Button>
+          </div>
+        </div>
+      ) : null}
+      <input
+        value={title}
+        onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim()) save.change({ title: e.target.value.trim() }); }}
+        className="w-full bg-transparent text-3xl font-serif font-bold outline-none placeholder:text-muted-foreground/50"
+        placeholder="제목 없음"
+        aria-label="문서 제목"
+        data-testid="doc-title"
+      />
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <Select value={docType} onValueChange={(v) => { setDocType(v as typeof docType); save.change({ docType: v }); }}>
+          <SelectTrigger className="h-8 w-36 text-xs" aria-label="문서 종류"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {DOC_TYPES.map((t) => <SelectItem key={t} value={t} className="text-xs">{DOC_TYPE_LABEL[t]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={visibility} onValueChange={(v) => { setVisibility(v as typeof visibility); save.change({ visibility: v }); }}>
+          <SelectTrigger className="h-8 w-32 text-xs" aria-label="공개 범위"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {DOC_VISIBILITIES.map((v) => <SelectItem key={v} value={v} className="text-xs">{DOC_VISIBILITY_LABEL[v]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Label className="flex items-center gap-1.5 text-xs">
+          <input type="checkbox" checked={isTemplate} onChange={(e) => { setIsTemplate(e.target.checked); save.change({ isTemplate: e.target.checked }); }} />
+          템플릿으로 쓰기
+        </Label>
+        <span className="text-xs text-muted-foreground">· 최종 수정 {new Date(data.updatedAt).toLocaleString("ko-KR")}</span>
+      </div>
+      <hr className="my-6 border-border" />
+      <NotionEditor
+        value={content}
+        onChange={(md) => { setContent(md); save.change({ contentMd: md }); }}
+        uploadTarget={{ linkedObjectType: "document", linkedObjectId: data.id }}
+        testId="doc-editor"
+      />
+    </div>
+  );
+}
+
 export default function AdminDocumentDetailPage() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
@@ -60,7 +140,6 @@ export default function AdminDocumentDetailPage() {
     enabled: Number.isFinite(id),
   });
 
-  const isDesktop = useIsDesktop();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({
     title: "",
@@ -203,212 +282,34 @@ export default function AdminDocumentDetailPage() {
         </div>
       ) : null}
 
-      <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
-        <div className="min-w-0">
-          {editing ? (
-            <Input
-              value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-              className="text-2xl font-bold h-auto py-2"
-            />
-          ) : (
-            <h1 className="text-3xl font-serif font-bold">{data.title}</h1>
-          )}
-          <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
-            <Badge variant="outline">{DOC_TYPE_LABEL[data.docType]}</Badge>
-            <Badge variant="outline">{DOC_VISIBILITY_LABEL[data.visibility]}</Badge>
-            {data.isTemplate ? <Badge>템플릿</Badge> : null}
-            {isArchived ? (
-              <Badge variant="outline" className="text-amber-700 border-amber-500">
-                보관됨
-              </Badge>
-            ) : null}
-            <span>·</span>
-            <span>버전 {data.versions.length}개</span>
-            <span>·</span>
-            <span>
-              최종 수정 {new Date(data.updatedAt).toLocaleString("ko-KR")}
-            </span>
-          </div>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          {editing ? (
-            <>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setEditing(false);
-                  setDraft({
-                    title: data.title,
-                    contentMd: data.contentMd,
-                    docType: data.docType,
-                    visibility: data.visibility,
-                    isTemplate: data.isTemplate,
-                  });
-                }}
-              >
-                취소
-              </Button>
-              <Button
-                onClick={() => save.mutate()}
-                disabled={!draft.title.trim() || save.isPending}
-                data-testid="btn-save-doc"
-              >
-                {save.isPending ? (
-                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                ) : (
-                  <Save className="w-4 h-4 mr-1" />
-                )}
-                저장
-              </Button>
-            </>
-          ) : (
-            <>
-              {/* W11 — the editor below is C tier, so on a narrow screen this
-                  button would open a surface that only renders a notice.
-                  Hidden rather than disabled: a disabled 편집 button invites
-                  the reader to hunt for the permission they are missing. */}
-              {isDesktop ? (
-                <Button onClick={() => setEditing(true)} data-testid="btn-edit-doc">
-                  편집
-                </Button>
-              ) : null}
-              <Button variant="outline" onClick={() => clone.mutate()}>
-                <Copy className="w-4 h-4 mr-1" /> 복제
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => toggleArchive.mutate(!isArchived)}
-              >
-                {isArchived ? (
-                  <>
-                    <ArchiveRestore className="w-4 h-4 mr-1" /> 복원
-                  </>
-                ) : (
-                  <>
-                    <Archive className="w-4 h-4 mr-1" /> 보관
-                  </>
-                )}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  if (
-                    confirm(
-                      "이 문서를 영구 삭제하시겠습니까? 버전 히스토리도 함께 삭제됩니다. (보관만 하려면 '보관' 버튼을 사용하세요.)",
-                    )
-                  ) {
-                    remove.mutate();
-                  }
-                }}
-              >
-                <Trash2 className="w-4 h-4" />
-              </Button>
-            </>
-          )}
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+        {data.isTemplate ? <Badge>템플릿</Badge> : null}
+        {isArchived ? (
+          <Badge variant="outline" className="text-amber-700 border-amber-500">보관됨</Badge>
+        ) : null}
+        <span className="mr-auto text-xs text-muted-foreground">판 {data.versions.length}개</span>
+        <Button variant="outline" size="sm" onClick={() => clone.mutate()}>
+          <Copy className="w-4 h-4 mr-1" /> 복제
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => toggleArchive.mutate(!isArchived)}>
+          {isArchived ? (<><ArchiveRestore className="w-4 h-4 mr-1" /> 복원</>) : (<><Archive className="w-4 h-4 mr-1" /> 보관</>)}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="문서 삭제"
+          onClick={() => {
+            if (confirm("이 문서를 영구 삭제하시겠습니까? 판 기록도 함께 삭제됩니다. (보관만 하려면 '보관' 버튼을 사용하세요.)")) {
+              remove.mutate();
+            }
+          }}
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
       </div>
 
-      {/* W11 (design/05 §6.2) — C tier is the split editor, not the whole route:
-          the rendered document below stays readable on a phone. The guard is
-          still needed even though the 편집 button is hidden below `lg`, for the
-          case where the window is narrowed while already editing. */}
-      {editing ? (
-        <DesktopOnly feature="문서 분할 편집기">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-base">편집 (Markdown)</CardTitle>
-              <div className="flex items-center gap-2">
-                <Select
-                  value={draft.docType}
-                  onValueChange={(v) =>
-                    setDraft({ ...draft, docType: v as (typeof DOC_TYPES)[number] })
-                  }
-                >
-                  <SelectTrigger className="h-8 w-32 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DOC_TYPES.map((t) => (
-                      <SelectItem key={t} value={t} className="text-xs">
-                        {DOC_TYPE_LABEL[t]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={draft.visibility}
-                  onValueChange={(v) =>
-                    setDraft({
-                      ...draft,
-                      visibility: v as (typeof DOC_VISIBILITIES)[number],
-                    })
-                  }
-                >
-                  <SelectTrigger className="h-8 w-32 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DOC_VISIBILITIES.map((v) => (
-                      <SelectItem key={v} value={v} className="text-xs">
-                        {DOC_VISIBILITY_LABEL[v]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Label className="flex items-center gap-1 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={draft.isTemplate}
-                    onChange={(e) =>
-                      setDraft({ ...draft, isTemplate: e.target.checked })
-                    }
-                  />
-                  템플릿
-                </Label>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <MarkdownEditor
-                rows={28}
-                value={draft.contentMd}
-                onChange={(contentMd) => setDraft({ ...draft, contentMd })}
-                showPreviewToggle={false}
-                uploadTarget={{ linkedObjectType: "document", linkedObjectId: Number(id) }}
-                data-testid="doc-editor"
-              />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">미리보기</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="prose prose-sm max-w-none dark:prose-invert">
-                {draft.contentMd.trim() ? (
-                  <ReactMarkdown>{draft.contentMd}</ReactMarkdown>
-                ) : (
-                  <p className="text-muted-foreground italic">비어있음</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-        </DesktopOnly>
-      ) : (
-        <Card className="mb-6">
-          <CardContent className="pt-6">
-            <div className="prose prose-sm max-w-none dark:prose-invert">
-              {data.contentMd.trim() ? (
-                <ReactMarkdown>{data.contentMd}</ReactMarkdown>
-              ) : (
-                <p className="text-muted-foreground italic">비어있음</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* 노션처럼 바로 쓰고 자동 저장(2026-12-19). key: 다른 문서로 옮기면 편집 상태를 새로 시작한다. */}
+      <LiveDocument key={data.id} data={data} />
 
       <Card>
         <CardHeader>

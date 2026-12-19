@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { Menu, X } from "lucide-react";
 
@@ -87,8 +88,10 @@ export function MobileNav({
         <Menu className="w-5 h-5" />
       </button>
 
-      {open ? (
-        <div className={`${bp.panel} fixed inset-0 z-50 flex justify-end`}>
+      {/* body 로 빼서 그린다(2026-12-19). 머리띠에 backdrop-blur·overflow-hidden 이 있어 그 안에 두면
+          fixed 판이 머리띠 크기(64px)에 갇혀 메뉴 항목이 잘렸다 — backdrop-filter 는 fixed 자식의 기준이 된다. */}
+      {open ? createPortal(
+        <div className={`${bp.panel} fixed inset-0 z-50 flex justify-end`} data-testid="mobile-nav-panel">
           <div
             className="absolute inset-0 bg-black/40"
             onClick={() => setOpen(false)}
@@ -140,7 +143,8 @@ export function MobileNav({
               <div className="shrink-0 border-t border-border p-3">{footer}</div>
             ) : null}
           </aside>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

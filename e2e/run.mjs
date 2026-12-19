@@ -113,6 +113,18 @@ const browser = await chromium.launch();
     await trigger.click();
     const links = await page.locator('aside[role="dialog"] nav a').allTextContents();
     record("public drawer lists all nav items", links.length === 5, `${links.length}: ${links.join(" / ")}`);
+    // 글자가 문서에 있는지만 보면 잘려 안 보여도 통과한다(2026-12-19 — 판이 머리띠 64px 안에 갇혀
+    // 항목이 전부 잘렸는데 이 검사는 초록이었다). 항목 한가운데를 실제로 누르면 그 항목이 잡히는지 본다.
+    const hidden = await page.$$eval('aside[role="dialog"] nav a', (as) =>
+      as
+        .filter((a) => {
+          const r = a.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !(hit && (hit === a || a.contains(hit)));
+        })
+        .map((a) => a.textContent?.trim()),
+    );
+    record("public drawer items actually visible (not clipped)", hidden.length === 0, hidden.length ? `가려짐: ${hidden.join(" / ")}` : "전부 보임");
     await page.locator('aside[role="dialog"] nav a').first().click();
     await page.waitForTimeout(400);
     const open = await page.locator('aside[role="dialog"]').isVisible().catch(() => false);

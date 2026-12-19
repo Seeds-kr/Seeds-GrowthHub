@@ -120,11 +120,9 @@ export default function AdminDocumentsPage() {
         contentMd: "",
         opsProjectId: null,
       });
-      // 운영 프로젝트에서 왔으면 방금 만든 문서를 바로 연다(쓰러 온 것이므로).
-      if (fromProject) {
-        qc.invalidateQueries({ queryKey: ["admin-ops-project"] });
-        setLocation(`/admin/documents/${doc.id}`);
-      }
+      // 만든 문서를 바로 연다 — 노션처럼 거기서 이어 쓴다(2026-12-19).
+      if (fromProject) qc.invalidateQueries({ queryKey: ["admin-ops-project"] });
+      setLocation(`/admin/documents/${doc.id}`);
     },
     onError: (e: any) =>
       toast({
@@ -169,8 +167,10 @@ export default function AdminDocumentsPage() {
             <FileStack className="w-7 h-7 text-primary" />
             문서 & 템플릿
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            내부 운영 문서는 Markdown이 원본입니다. 학생에게는 노출되지 않습니다.
+          <p className="text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
+            <b className="text-foreground">문서</b>는 운영진끼리 쓰는 위키 페이지입니다 — 온보딩 가이드, 행사 체크리스트, 기획안, 홍보 문구 초안.
+            열면 노션처럼 바로 쓰고 자동 저장됩니다. <b className="text-foreground">템플릿</b>은 회의록·문서를 만들 때 처음 내용을 채우는 틀입니다.
+            문서를 운영 프로젝트에 연결하면 그 프로젝트 화면의 「문서」 칸에 모여 보입니다(권한·알림은 바뀌지 않습니다). 학생에게는 보이지 않습니다.
           </p>
         </div>
         <div className="flex gap-2">

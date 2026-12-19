@@ -848,6 +848,56 @@ console.log("\n── 운영진 ────────────────
     }
   });
 
+  await story("O18", "회의록을 노션처럼 바로 쓰고, 유형은 그 자리에서 만들고 지운다", async () => {
+    need();
+    // 2026-12-19 피드백 2·3. 유형 = 사용자가 만든 것(없으면 일반), 참석자 = 계정, 본문 = 바로 쓰고 자동 저장,
+    // 그사이 다른 사람이 고쳤으면 덮지 않고 409.
+    const api = async (path, init = {}) => {
+      const r = await p.request.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const stamp = Date.now();
+    const cat = await api("/admin/meeting-categories", { method: "POST", data: { name: `주행유형${stamp}` } });
+    if (cat.status !== 201) throw new Error(`유형 만들기 ${cat.status}`);
+    const me = (await api("/admin/me")).j;
+    const tpl = (await api("/admin/documents?isTemplate=true&type=meeting_note")).j.items[0];
+    const m = await api("/admin/meetings", { method: "POST", data: {
+      title: `주행 회의 ${stamp}`, meetingDate: new Date().toISOString(), categoryId: cat.j.id,
+      participantUserIds: [me.id], participants: ["바깥 손님"], ...(tpl ? { templateId: tpl.id } : {}),
+    } });
+    if (m.status !== 201) throw new Error(`회의 만들기 ${m.status} ${JSON.stringify(m.j)}`);
+    const d = (await api(`/admin/meetings/${m.j.id}`)).j;
+    if (d.categoryName !== cat.j.name || d.participantUsers?.[0]?.id !== me.id) throw new Error(`유형·참석자 ${JSON.stringify({ c: d.categoryName, p: d.participantUsers })}`);
+    if (tpl && !d.bodyMd.trim()) throw new Error("템플릿으로 만들었는데 본문이 비었음");
+    // 충돌: 옛 판으로 저장하면 409, 지금 판으로는 200
+    const ok1 = await api(`/admin/meetings/${m.j.id}`, { method: "PATCH", data: { bodyMd: "첫 판", baseUpdatedAt: d.updatedAt } });
+    if (ok1.status !== 200) throw new Error(`지금 판 저장 ${ok1.status} ${JSON.stringify(ok1.j)}`);
+    const stale = await api(`/admin/meetings/${m.j.id}`, { method: "PATCH", data: { bodyMd: "옛 판으로 덮기", baseUpdatedAt: d.updatedAt } });
+    if (stale.status !== 409 || stale.j?.code !== "conflict" || stale.j?.current?.bodyMd !== "첫 판") throw new Error(`옛 판 저장이 ${stale.status}`);
+
+    // 화면: 들어가서 바로 쓰면 자동 저장되고, 새로고침해도 남는다
+    await p.goto(BASE + `/admin/meetings/${m.j.id}`, { waitUntil: "networkidle" });
+    const ed = p.locator('[data-testid="meeting-body-editor"]');
+    await ed.waitFor({ timeout: 10000 });
+    await ed.click();
+    await p.keyboard.press("End");
+    const typed = `주행 바로쓰기 ${stamp}`;
+    await p.keyboard.type(`\n${typed}`);
+    await p.waitForTimeout(2800);
+    const st = await p.getByTestId("autosave-status").innerText();
+    if (!/저장됨/.test(st)) throw new Error(`자동 저장 표시가 '${st}'`);
+    await p.reload({ waitUntil: "networkidle" });
+    await p.locator('[data-testid="meeting-body-editor"]').waitFor({ timeout: 10000 });
+    if (!(await p.locator('[data-testid="meeting-body-editor"]').innerText()).includes(typed)) throw new Error("새로고침 뒤 쓴 글이 없음");
+
+    // 유형을 지우면 그 회의는 일반으로
+    if ((await api(`/admin/meeting-categories/${cat.j.id}`, { method: "DELETE" })).status !== 200) throw new Error("유형 지우기 실패");
+    if ((await api(`/admin/meetings/${m.j.id}`)).j.categoryName !== null) throw new Error("유형을 지웠는데 회의 유형이 남음");
+    await api(`/admin/meetings/${m.j.id}`, { method: "DELETE" });
+    return "유형 만들기·참석자 계정·템플릿 본문 → 충돌 409(지금 판 200) → 화면 바로 쓰기·자동 저장·새로고침 유지 → 유형 지우면 일반";
+  });
+
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {
     need();
     // 왜 이 스토리가 있는가: 다운로드 라우트가 응답을 아예 안 보내는 채로

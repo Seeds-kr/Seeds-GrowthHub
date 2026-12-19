@@ -34,7 +34,12 @@ async function opsProjectExists(id: number | null | undefined) {
 
 const PatchDoc = CreateDoc.partial().extend({
   archived: z.boolean().optional(),
+  // 자동 저장 충돌 확인(2026-12-19) — 내가 마지막으로 본 updatedAt. 그새 다른 사람이 고쳤으면 409.
+  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
 });
+
+/** 같은 사람이 이만큼 안에 이어서 고치면 판을 새로 만들지 않고 마지막 판을 고친다(자동 저장). */
+const VERSION_MERGE_MS = 10 * 60_000;
 
 function serialize(d: typeof documentsTable.$inferSelect) {
   return {
@@ -223,8 +228,13 @@ router.patch("/admin/documents/:id", requireAdmin, async (req, res) => {
     const [existing] = await tx
       .select()
       .from(documentsTable)
-      .where(eq(documentsTable.id, id));
+      .where(eq(documentsTable.id, id))
+      .for("update");
     if (!existing) return null;
+    // DB 는 마이크로초, 화면이 받은 값은 밀리초까지라 1ms 안이면 같은 판.
+    if (d.baseUpdatedAt && Math.abs(existing.updatedAt.getTime() - new Date(d.baseUpdatedAt).getTime()) >= 1) {
+      return { conflict: existing } as const;
+    }
 
     const nextTitle = d.title ?? existing.title;
     const nextContent = d.contentMd ?? existing.contentMd;
@@ -253,27 +263,39 @@ router.patch("/admin/documents/:id", requireAdmin, async (req, res) => {
       .returning();
 
     if (contentChanged) {
-      const [{ maxNo }] = await tx
-        .select({
-          maxNo: sql<number>`coalesce(max(${documentVersionsTable.versionNo}), 0)`,
-        })
+      const [last] = await tx
+        .select()
         .from(documentVersionsTable)
-        .where(eq(documentVersionsTable.documentId, id));
-      await tx.insert(documentVersionsTable).values({
-        documentId: id,
-        versionNo: Number(maxNo) + 1,
-        title: nextTitle,
-        contentMd: nextContent,
-        editedBy: userId,
-      });
+        .where(eq(documentVersionsTable.documentId, id))
+        .orderBy(desc(documentVersionsTable.versionNo))
+        .limit(1);
+      if (last && last.editedBy === userId && Date.now() - last.createdAt.getTime() < VERSION_MERGE_MS) {
+        // 자동 저장이 몇 초마다 판을 쌓지 않게 — 같은 사람이 이어서 고치는 중이면 마지막 판을 갱신.
+        await tx
+          .update(documentVersionsTable)
+          .set({ title: nextTitle, contentMd: nextContent })
+          .where(eq(documentVersionsTable.id, last.id));
+      } else {
+        await tx.insert(documentVersionsTable).values({
+          documentId: id,
+          versionNo: (last?.versionNo ?? 0) + 1,
+          title: nextTitle,
+          contentMd: nextContent,
+          editedBy: userId,
+        });
+      }
     }
-    return updated;
+    return { updated: updated! } as const;
   });
   if (!result) {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  res.json(serialize(result));
+  if ("conflict" in result) {
+    res.status(409).json({ error: "그사이 다른 사람이 이 문서를 고쳤습니다.", code: "conflict", current: serialize(result.conflict!) });
+    return;
+  }
+  res.json(serialize(result.updated));
 });
 
 // CLONE — copies title/content/type into a new non-template doc.
