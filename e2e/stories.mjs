@@ -675,8 +675,9 @@ console.log("\n── 운영진 ────────────────
     await p.reload({ waitUntil: "networkidle" });
     await p.getByTestId(`tracker-toggle-${eta.id}`).click();
     if ((await p.getByTestId(`tracker-check-${eta.items[1].id}-2차`).getAttribute("data-state")) !== "checked") throw new Error("화면 체크가 새로고침 후 안 남음");
+    // 연락처록 화면은 없앴다(2026-12-19) — 대상 명부는 현황표가 안에서만 쓴다. 옛 주소는 운영 프로젝트로 넘긴다.
     await p.goto(BASE + "/admin/contacts", { waitUntil: "networkidle" });
-    if (!(await p.locator("text=주행학과 학생회").count())) throw new Error("연락처록 화면에 새 대상이 없음");
+    if (!p.url().includes("/admin/ops-projects")) throw new Error(`옛 연락처록 주소가 넘어가지 않음: ${p.url()}`);
     void b;
     return "현황표 8개(플랫폼 10·에브리타임 54×3체크) · 상태/체크 집계 · 없는 상태 400 · 새 학생회 → 연락처록(최근 미조사·프로젝트) · 두 번째 프로젝트도 같은 대상 · 쓴 대상 삭제 409 · 화면 체크 유지";
   });
@@ -915,6 +916,16 @@ console.log("\n── 운영진 ────────────────
     await p.waitForURL(/\/admin\/evaluations$/, { timeout: 8000 });
     await p.waitForTimeout(800);
     if (!(await p.getByTestId("admin-hub-tabs").count())) throw new Error("내 평가 화면이 운영진 틀(탭 줄) 밖에서 열림");
+    // 평가를 열고 돌아와도 운영진 틀(사이드바·탭 줄)에 남는다 — 들어온 곳으로 나간다(2026-12-19).
+    const mine = await p.request.fetch(BASE + "/api/evaluator/assignments").then((r) => r.json()).catch(() => null);
+    const firstApp = mine?.items?.[0]?.applicationId;
+    if (firstApp) {
+      await p.goto(BASE + `/admin/evaluations/${firstApp}`, { waitUntil: "networkidle" });
+      if (!(await p.getByTestId("admin-hub-tabs").count())) throw new Error("평가 상세가 운영진 틀 밖에서 열림");
+      await p.locator('a[href="/admin/evaluations"]').first().click();
+      await p.waitForURL(/\/admin\/evaluations$/, { timeout: 8000 });
+      if (!(await p.getByTestId("admin-hub-tabs").count())) throw new Error("평가에서 돌아왔더니 운영진 틀이 사라짐");
+    }
     // 상세 화면도 부모 탭에 붙는다
     await p.goto(BASE + "/admin/cohorts", { waitUntil: "networkidle" });
     const cohortTabs = await p.getByTestId("admin-hub-tabs").innerText();

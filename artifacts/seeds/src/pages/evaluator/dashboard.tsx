@@ -1,3 +1,4 @@
+import { useEvaluationHref } from "@/lib/evaluator-base";
 import { useState } from "react";
 import {
   useListMyAssignments,
@@ -135,6 +136,7 @@ export default function EvaluatorDashboard() {
 }
 
 function AssignmentRow({ a, done }: { a: EvaluatorAssignmentItem; done?: boolean }) {
+  const evalHref = useEvaluationHref();
   return (
     <TableRow
       key={a.assignmentId}
@@ -157,7 +159,7 @@ function AssignmentRow({ a, done }: { a: EvaluatorAssignmentItem; done?: boolean
         {format(new Date(a.assignedAt), "yyyy-MM-dd")}
       </TableCell>
       <TableCell className="whitespace-nowrap text-right">
-        <Link href={`/evaluator/applications/${a.applicationId}`}>
+        <Link href={evalHref(a.applicationId)}>
           <Button
             size="sm"
             variant={done ? "ghost" : "outline"}

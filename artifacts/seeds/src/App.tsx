@@ -28,7 +28,6 @@ const AdminApplications = page(() => import("@/pages/admin/applications"));
 const AdminRecruitments = page(() => import("@/pages/admin/recruitments"));
 const AdminOpsProjects = page(() => import("@/pages/admin/ops-projects"));
 const AdminOpsProjectDetail = page(() => import("@/pages/admin/ops-project-detail"));
-const AdminContacts = page(() => import("@/pages/admin/contacts"));
 const AdminApplicationDetail = page(() => import("@/pages/admin/application-detail"));
 const AdminStudents = page(() => import("@/pages/admin/students"));
 const AdminStudentDetail = page(() => import("@/pages/admin/student-detail"));
@@ -191,7 +190,8 @@ function Router() {
       <Route path="/admin/recruitments" component={AdminRecruitments} />
       <Route path="/admin/ops-projects" component={AdminOpsProjects} />
       <Route path="/admin/ops-projects/:id" component={AdminOpsProjectDetail} />
-      <Route path="/admin/contacts" component={AdminContacts} />
+      {/* 연락처록 화면은 없앴다(2026-12-19 사용자 결정) — 대상 명부는 현황표가 안에서만 쓴다. */}
+      <Route path="/admin/contacts"><Redirect to="/admin/ops-projects" replace /></Route>
       <Route path="/admin/applications" component={AdminApplications} />
       <Route path="/admin/applications/:id" component={AdminApplicationDetail} />
       {/* 사람 화면으로 합쳤다(2026-12-05). 옛 주소·즐겨찾기는 그리로 넘긴다. */}
@@ -224,6 +224,7 @@ function Router() {
       <Route path="/admin/ops-dashboard" component={AdminOpsDashboard} />
       {/* 「모집 → 내 평가」 탭(2026-12-19). 평가 목록 화면을 운영진 틀 안에서 그대로 쓴다 — 멘토는 /evaluator. */}
       <Route path="/admin/evaluations" component={EvaluatorDashboard} />
+      <Route path="/admin/evaluations/:id" component={EvaluatorApplicationDetail} />
       <Route path="/admin/audit-logs" component={AdminAuditLogs} />
       <Route path="/admin/communications" component={AdminCommunications} />
       <Route path="/admin/studies" component={AdminStudies} />

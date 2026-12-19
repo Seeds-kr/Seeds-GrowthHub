@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { useState } from "react";
 import { api, type Cohort } from "@/lib/mvp3-api";
-import { Loader2 } from "lucide-react";
+import { BarChart3, ChevronDown, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -194,17 +194,26 @@ export default function AdminRecruitments() {
                     </div>
                   </div>
 
+                  {/* 숫자 칸을 누르면 그 공고의 지원서로 간다(2026-12-19 — 따로 있던 밑줄 링크를 없앴다). */}
                   <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border sm:grid-cols-4">
-                    {[
-                      ["지원", r.counts.total],
-                      ["결과 미정", undecided],
-                      ["합격", r.counts.accepted],
-                      ["학생 전환", r.counts.converted],
-                    ].map(([label, n]) => (
-                      <div key={label as string} className="bg-card px-3 py-2">
-                        <div className="text-xs text-muted-foreground">{label}</div>
+                    {([
+                      ["지원", r.counts.total, `/admin/applications?recruitmentId=${r.id}`],
+                      ["결과 미정", undecided, `/admin/applications?recruitmentId=${r.id}`],
+                      ["합격", r.counts.accepted, `/admin/applications?recruitmentId=${r.id}`],
+                      ["학생 전환", r.counts.converted, "/admin/students"],
+                    ] as const).map(([label, n, href]) => (
+                      <Link
+                        key={label}
+                        href={href}
+                        className="group bg-card px-3 py-2 transition-colors hover:bg-muted/60"
+                        data-testid={`recruitment-${r.id}-stat-${label}`}
+                      >
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                          {label}
+                          <ChevronRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-60" aria-hidden />
+                        </div>
                         <div className="text-lg font-bold tabular-nums">{n}</div>
-                      </div>
+                      </Link>
                     ))}
                   </div>
 
@@ -219,18 +228,21 @@ export default function AdminRecruitments() {
                     </p>
                   ) : null}
 
-                  {r.counts.total > 0 ? <FunnelToggle id={r.id} /> : null}
-
-                  <div className="flex flex-wrap gap-3 text-sm">
-                    <Link href={`/admin/applications?recruitmentId=${r.id}`} className="underline underline-offset-4">
-                      지원서 보기
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                    <Link href={`/admin/applications?recruitmentId=${r.id}`}>
+                      <Button size="sm" variant="secondary">
+                        지원서 {r.counts.total}건 보기 <ChevronRight className="ml-1 h-4 w-4" aria-hidden />
+                      </Button>
                     </Link>
                     {r.accepting ? (
-                      <a href="/apply" target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                        공개 지원 화면 열기
+                      <a href="/apply" target="_blank" rel="noreferrer">
+                        <Button size="sm" variant="ghost" className="text-muted-foreground">
+                          지원 화면 미리보기 <ExternalLink className="ml-1 h-3.5 w-3.5" aria-hidden />
+                        </Button>
                       </a>
                     ) : null}
                   </div>
+                  {r.counts.total > 0 ? <FunnelToggle id={r.id} /> : null}
                 </CardContent>
               </Card>
             );
@@ -310,8 +322,16 @@ function FunnelToggle({ id }: { id: number }) {
   const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
   return (
     <div>
-      <button type="button" className="text-sm font-medium underline underline-offset-4" onClick={() => setOpen((v) => !v)} aria-expanded={open} data-testid={`funnel-toggle-${id}`}>
-        {open ? "유입 경로별 성과 접기" : "유입 경로별 성과 보기"}
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        data-testid={`funnel-toggle-${id}`}
+      >
+        <BarChart3 className="h-4 w-4" aria-hidden />
+        어디서 보고 지원했나 (유입 경로별 성과)
+        <ChevronDown className={`ml-auto h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
       {open ? (
         q.isLoading ? <Loader2 className="mt-3 animate-spin" /> : q.data ? (

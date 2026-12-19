@@ -185,8 +185,8 @@ export const ADMIN_HUBS: NavHub[] = [
       { href: "/admin/tasks", label: "작업 보드", icon: CheckSquare, badgeKey: "tasks" },
       { href: "/admin/meetings", label: "회의록", icon: CalendarCheck },
       { href: "/admin/documents", label: "문서", icon: FileStack },
-      // 홍보처·학생회·기관 — 운영 프로젝트 현황표가 쓰고, 프로젝트가 끝나도 남는다(설계 09 §7).
-      { href: "/admin/contacts", label: "연락처록", icon: BookUser },
+      // 연락처록 탭은 없앴다(2026-12-19 사용자 결정: 따로 볼 일이 없고, 필요하면 문서로 쓴다).
+      // 현황표의 대상 명부(contacts)는 안에서만 쓴다.
     ],
   },
   {
