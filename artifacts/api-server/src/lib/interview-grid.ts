@@ -69,27 +69,9 @@ export async function bookingsByCell(recruitmentId: number) {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * 예약한 칸에 되는 사람 전원을 그 면접의 면접관으로(auto). 칸을 바꾸면 auto 는 새로 잡고,
- * 스스로 붙은(joined) 사람은 그대로 둔다.
+ * 면접관은 자원해서 들어간다(2026-12-19 사용자 결정) — 칸을 칠했다고 저절로 들어가지 않는다.
+ * 지원자가 시간을 바꾸거나 취소하면 그 시간에 들어갔던 면접관은 모두 빠진다(그 사람들이 새 시간에 되는지 모르므로).
  */
-export async function assignInterviewers(tx: Tx, applicationId: number, recruitmentId: number, startsAt: Date) {
-  await tx
-    .delete(interviewInterviewersTable)
-    .where(and(eq(interviewInterviewersTable.applicationId, applicationId), eq(interviewInterviewersTable.source, "auto")));
-  const avail = await tx
-    .select({ userId: interviewAvailabilityTable.userId })
-    .from(interviewAvailabilityTable)
-    .where(and(eq(interviewAvailabilityTable.recruitmentId, recruitmentId), eq(interviewAvailabilityTable.startsAt, startsAt)));
-  if (avail.length) {
-    await tx
-      .insert(interviewInterviewersTable)
-      .values(avail.map((a) => ({ applicationId, userId: a.userId, source: "auto" as const })))
-      .onConflictDoNothing();
-  }
-}
-
-export async function clearAutoInterviewers(tx: Tx, applicationId: number) {
-  await tx
-    .delete(interviewInterviewersTable)
-    .where(and(eq(interviewInterviewersTable.applicationId, applicationId), eq(interviewInterviewersTable.source, "auto")));
+export async function clearInterviewers(tx: Tx, applicationId: number) {
+  await tx.delete(interviewInterviewersTable).where(eq(interviewInterviewersTable.applicationId, applicationId));
 }
