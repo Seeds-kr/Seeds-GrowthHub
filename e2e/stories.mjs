@@ -966,7 +966,8 @@ console.log("\n── 운영진 ────────────────
     const sw = p.getByTestId("cohort-switcher");
     if (!(await sw.count())) throw new Error("기수 고르기가 없음");
     const first = (await sw.innerText()).trim();
-    if (!/검증 기수/.test(first)) throw new Error(`처음 잡힌 기수가 진행 중 기수(검증 기수)가 아님: ${first}`);
+    if (!/검증 기수/.test(first)) throw new Error(`처음 잡힌 기수가 가장 최근 기수(검증 기수)가 아님: ${first}`);
+    if (/진행 중|준비 중|완료/.test(first)) throw new Error(`기수 상태 글자가 아직 보임: ${first}`);
     if (!(await p.locator("text=검증 팀 A").count())) throw new Error("팀 탭에 그 기수의 팀(검증 팀 A)이 없음");
     await sw.click();
     await p.waitForTimeout(300);
@@ -976,7 +977,7 @@ console.log("\n── 운영진 ────────────────
     await p.waitForTimeout(900);
     const kept = (await p.getByTestId("cohort-switcher").innerText()).trim();
     if (!kept.includes("전체 기수")) throw new Error(`다른 탭으로 가니 기수가 바뀜: ${kept}`);
-    // 되돌려 두기(뒤 스토리가 진행 중 기수를 기대)
+    // 되돌려 두기(뒤 스토리가 검증 기수를 기대)
     await p.getByTestId("cohort-switcher").click();
     await p.waitForTimeout(300);
     await p.getByRole("option", { name: /검증 기수/ }).click();
