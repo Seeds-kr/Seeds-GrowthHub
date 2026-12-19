@@ -224,10 +224,20 @@ if (ADMIN_EMAIL && ADMIN_PASSWORD) {
         );
       const before = await columnOf(id);
       const target = before === "task-column-review" ? "task-column-done" : "task-column-review";
-      await card.dragTo(page.getByTestId(target));
+      // 사람이 잡는 곳(제목 줄)에서 끈다. 카드 한가운데는 카드 모양에 따라 상태 고르기
+      // (data-no-drag — 거기서 시작한 드래그는 일부러 막는다)나 링크에 걸릴 수 있다.
+      // 운영 프로젝트 할 일 카드(프로젝트 줄이 붙어 더 길다)가 첫 카드가 된 2026-12-19 에 실패했다.
+      const grip = card.locator("span.flex-1").first();
+      const source = (await grip.count()) ? grip : card;
+      const at = await source.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit ? `${hit.tagName.toLowerCase()}${hit.closest("[data-no-drag]") ? "[no-drag]" : ""}` : "none";
+      });
+      await source.dragTo(page.getByTestId(target));
       await page.waitForTimeout(1500);
       const after = await columnOf(id);
-      record("drag moves card between columns", after === target, `${before} -> ${after}`);
+      record("drag moves card between columns", after === target, `${before} -> ${after} (잡은 곳 ${at})`);
 
       // Reload to prove the move was persisted, not just reordered client-side.
       await page.reload({ waitUntil: "networkidle" });

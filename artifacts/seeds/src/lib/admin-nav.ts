@@ -31,6 +31,7 @@ import {
   ScrollText,
   Settings,
   Send,
+  ClipboardCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -96,7 +97,7 @@ export type NavItem = {
    * Badges are "currently open" counts, not an inbox — there is deliberately
    * no read state (design/05 §5.3), so no notifications table is needed.
    */
-  badgeKey?: "tasks" | "teamSupport" | "finance";
+  badgeKey?: "tasks" | "teamSupport" | "finance" | "evaluations";
 };
 
 export type NavSection = {
@@ -125,6 +126,10 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     key: "home",
     items: [
       { href: "/admin", label: "홈", icon: LayoutDashboard },
+      // 지원서 평가자로 배정된 운영진이 갈 곳(2026-12-19). 평가 화면 자체는 멘토와 같이 쓰는
+      // /evaluator 다 — 거기에 requireOpsRole 을 붙이지 않는다(배정된 사람은 누구나 평가).
+      // 배지는 아직 내지 않은 평가 수.
+      { href: "/evaluator", label: "내 평가", icon: ClipboardCheck, badgeKey: "evaluations" },
     ],
   },
   {

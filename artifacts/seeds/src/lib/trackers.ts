@@ -16,6 +16,11 @@ export const CONTACT_KIND_LABEL: Record<ContactKind, string> = {
 };
 export const PRIORITIES = ["P0", "P1", "P2"] as const;
 export type Priority = (typeof PRIORITIES)[number];
+/** 저장값은 홍보 계획서의 P0~P2 그대로 두고, 화면에는 뜻으로 보인다(2026-12-19 사용자 피드백). */
+export const PRIORITY_LABEL: Record<Priority, string> = { P0: "필수", P1: "권장", P2: "선택" };
+export const PRIORITY_NONE_LABEL = "정하지 않음";
+export const priorityLabel = (p: string | null | undefined) =>
+  p && p in PRIORITY_LABEL ? PRIORITY_LABEL[p as Priority] : PRIORITY_NONE_LABEL;
 
 export type Contact = {
   id: number;

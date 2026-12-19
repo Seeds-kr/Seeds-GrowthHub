@@ -21,6 +21,9 @@ import { REFERRAL_OPTIONS } from "@/lib/referral";
 
 type ApplyFormValues = z.input<typeof CreateApplicationBody>;
 
+const GRADE_OPTIONS = ["고1", "고2", "고3", "대학 1학년", "대학 2학년", "대학 3학년", "대학 4학년"] as const;
+const GRADE_OTHER = "__other";
+
 export default function Apply() {
   const [, setLocation] = useLocation();
   const createMutation = useCreateApplication();
@@ -57,6 +60,8 @@ export default function Apply() {
   const open = useOpenRecruitments();
   const items = open.data?.items ?? [];
   const [picked, setPicked] = useState<string>("");
+  const [gradeChoice, setGradeChoice] = useState<string>("");
+  const [gradeOther, setGradeOther] = useState("");
   const recruitment = items.length === 1 ? items[0] : items.find((r) => String(r.id) === picked);
 
   const onSubmit = (data: ApplyFormValues) => {
@@ -186,21 +191,35 @@ export default function Apply() {
                 <FormField control={form.control} name="grade" render={({ field }) => (
                   <FormItem>
                     <FormLabel>학년 *</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    {/* 대학은 학년마다 따로 받는다(2026-12-19). '기타' 는 직접 적은 글이 그대로 저장된다
+                        — 대학원생·졸업생·휴학생처럼 목록에 없는 경우. */}
+                    <Select
+                      value={gradeChoice}
+                      onValueChange={(v) => {
+                        setGradeChoice(v);
+                        field.onChange(v === GRADE_OTHER ? gradeOther.trim() : v);
+                      }}
+                    >
                       <FormControl>
-                        <SelectTrigger className="">
+                        <SelectTrigger className="" data-testid="select-grade">
                           <SelectValue placeholder="학년 선택" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="고1">고1</SelectItem>
-                        <SelectItem value="고2">고2</SelectItem>
-                        <SelectItem value="고3">고3</SelectItem>
-                        <SelectItem value="대학생(1-2학년)">대학생(1-2학년)</SelectItem>
-                        <SelectItem value="대학생(3-4학년)">대학생(3-4학년)</SelectItem>
-                        <SelectItem value="기타">기타</SelectItem>
+                        {GRADE_OPTIONS.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                        <SelectItem value={GRADE_OTHER}>기타 (직접 입력)</SelectItem>
                       </SelectContent>
                     </Select>
+                    {gradeChoice === GRADE_OTHER ? (
+                      <Input
+                        className="mt-2"
+                        placeholder="예: 대학원생, 졸업생, 휴학생"
+                        value={gradeOther}
+                        onChange={(e) => { setGradeOther(e.target.value); field.onChange(e.target.value.trim()); }}
+                        data-testid="input-grade-other"
+                        aria-label="학년 직접 입력"
+                      />
+                    ) : null}
                     <FormMessage />
                   </FormItem>
                 )} />

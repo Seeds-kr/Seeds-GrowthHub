@@ -24,8 +24,15 @@
 # 실패하면 종료 코드가 0이 아니다. 타이머가 그걸 보고 journal 에 남긴다.
 set -uo pipefail
 
-REPO="${REPO:-/home/harvester/Seeds-GrowthHub}"
-LOG=/home/harvester/seeds-preview/verify.log
+DEFAULT_REPO=/home/harvester/Seeds-GrowthHub
+REPO="${REPO:-$DEFAULT_REPO}"
+# 브랜치 시험(REPO 가 운영 트리가 아님)은 새벽 점검과 기록·알림을 나누지 않는다.
+# 2026-12-19 브랜치 시험이 verify.log·verify.last 를 덮고 '새벽 점검 실패' 알림을 두 번 보냈다.
+if [ "$REPO" = "$DEFAULT_REPO" ]; then
+  BRANCH_RUN=0; LOG=/home/harvester/seeds-preview/verify.log
+else
+  BRANCH_RUN=1; LOG=/home/harvester/seeds-preview/verify-branch.log
+fi
 export PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH"
 set -a; . "$HOME/.secrets/seeds-preview.env"; set +a
 
@@ -168,6 +175,7 @@ fail="${PIPESTATUS[0]}"
 # 동아리 채널에 뜨면 안 된다. 실패한 날마다 한 번, 그리고 실패 뒤 처음 통과한 날 "다시 통과" 한 번.
 notify_verify() {
   local url="${SEEDS_VERIFY_WEBHOOK_URL:-}" state="$HOME/seeds-preview/verify.last" prev run msg
+  [ "$BRANCH_RUN" = 1 ] && return 0  # 브랜치 시험은 새벽 점검 상태·알림을 건드리지 않는다
   prev="$(cat "$state" 2>/dev/null || echo pass)"
   if [ "$fail" = 0 ]; then echo pass > "$state"; else echo fail > "$state"; fi
   [ -n "$url" ] || return 0

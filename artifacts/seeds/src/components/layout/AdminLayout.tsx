@@ -24,7 +24,7 @@ function sectionHasActive(section: NavSection, currentPath: string): boolean {
   return section.items.some((item) => isActive(currentPath, item.href));
 }
 
-type BadgeCounts = { tasks: number; teamSupport: number; finance: number };
+type BadgeCounts = { tasks: number; teamSupport: number; finance: number; evaluations: number };
 
 function SidebarContent({
   currentPath,
@@ -182,7 +182,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     retry: false,
   });
 
+  // 내 평가 — 나에게 배정됐는데 아직 내지 않은 평가.
+  const { data: myEvals } = useQuery({
+    queryKey: ["admin-nav-my-evaluations"],
+    queryFn: () => api<{ items: { hasEvaluation: boolean }[] }>("/evaluator/assignments"),
+    enabled: allowed,
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const badges = {
+    evaluations: (myEvals?.items ?? []).filter((a) => !a.hasEvaluation).length,
     tasks: (summary?.overdueTasks.length ?? 0) + (summary?.blockedTasks.length ?? 0),
     teamSupport: summary?.teamSupport.openCount ?? 0,
     finance: summary?.finance.hooks.pendingCount ?? 0,

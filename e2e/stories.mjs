@@ -57,6 +57,12 @@ async function pickCombobox(page, index = 0, wanted = null) {
   for (let i = 0; i < n; i++) labels.push((await opts.nth(i).innerText()).trim());
   let idx = 0;
   if (wanted) { const f = labels.findIndex((l) => l !== wanted); idx = f >= 0 ? f : 0; }
+  else {
+    // 픽스처(검증 기수·검증 프로그램·검증 모집)가 있으면 그것을 고른다. 운영 사본에는 진짜 기수도
+    // 있어서 첫 항목을 고르면 과제가 진짜 기수로 가고, 검증 학생에게 안 보여 S3 가 BLOCK 됐다(2026-12-19).
+    const f = labels.findIndex((l) => /검증/.test(l));
+    if (f >= 0) idx = f;
+  }
   const chosen = labels[idx];
   await opts.nth(idx).click();
   await page.waitForTimeout(500);
@@ -148,6 +154,15 @@ console.log("\n── 지원자 (비로그인) ───────────
         const v = await o.getAttribute("value");
         if (v) { await sel.selectOption(v); break; }
       }
+    }
+    // 열린 모집이 둘 이상이면(운영 사본에 진짜 공고가 열려 있을 때) 지원할 모집을 고른다.
+    // 픽스처의 '검증 모집' 을 고른다 — 진짜 공고에 시험 지원서를 넣지 않는다(2026-12-19).
+    const recSel = p.getByTestId("apply-recruitment-select");
+    if (await recSel.count()) {
+      await recSel.click();
+      const mine = p.getByRole("option", { name: /검증 모집/ });
+      await ((await mine.count()) ? mine.first() : p.getByRole("option").first()).click();
+      await p.waitForTimeout(300);
     }
     // 유입 경로(설계 08 §6)는 Radix Select 라 위 select 루프에 안 걸린다. 지원 화면에선 필수다.
     const ref = p.getByTestId("select-referral-source");
@@ -888,6 +903,12 @@ console.log("\n── 평가위원 ───────────────
     if (!(await comment.count())) throw new Error("평가 의견 입력칸이 없음");
     const msg = `주행 평가 의견 ${Date.now()}`;
     await comment.fill(msg);
+    // 점수는 1~5 버튼(2026-12-19~). 새 평가는 빈 칸에서 시작하고 종합 점수는 꼭 골라야 한다.
+    for (const id of ["input-motivation", "input-problem", "input-initiative", "input-collab", "input-fit", "input-overall"]) {
+      const btn = p.locator(`[data-testid="${id}-4"]`);
+      if (!(await btn.count())) throw new Error(`점수 버튼이 없음: ${id}`);
+      if ((await btn.getAttribute("aria-checked")) !== "true") await btn.click();
+    }
     for (const id of ["select-stage", "select-recommendation"]) {
       const trig = p.locator(`[data-testid="${id}"]`);
       if (!(await trig.count())) continue;
