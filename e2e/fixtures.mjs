@@ -87,6 +87,9 @@ if (!student) {
     name: "검증 학생", email: STUDENT.email, phone: "010-0000-0000", school: "검증학교", grade: "2학년",
     birthYear: 2006, interestArea: "웹", motivation: "검증 픽스처", experience: "검증 픽스처",
     problemAwareness: "검증 픽스처", expectation: "검증 픽스처", privacyConsent: true,
+    // 공고를 꼭 지정한다. 운영 사본에 진짜 열린 공고가 있으면 열린 공고가 둘이 되고,
+    // 지정하지 않은 지원은 409 recruitment_required 로 막힌다(2026-12-19 새벽 검증 실패).
+    recruitmentId: rec.id,
   });
   await ok("PATCH", `/admin/applications/${app.id}/final-decision`, { finalDecision: "accepted", reason: "검증 픽스처" });
   student = await ok("POST", `/admin/applications/${app.id}/convert-to-student`, { password: STUDENT.password });
