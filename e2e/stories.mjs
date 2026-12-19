@@ -898,6 +898,30 @@ console.log("\n── 운영진 ────────────────
     return "유형 만들기·참석자 계정·템플릿 본문 → 충돌 409(지금 판 200) → 화면 바로 쓰기·자동 저장·새로고침 유지 → 유형 지우면 일반";
   });
 
+  await story("O19", "운영진 메뉴가 하는 일 8개로 묶이고, 묶음 안은 탭으로 오간다", async () => {
+    need();
+    // 2026-12-19: 메뉴 32개 → 묶음 8개(홈·모집·기수 운영·성장 기록·운영진 업무·사람·재정·설정 · 기록).
+    // 주소는 그대로라 상세 화면은 부모 탭에 붙어 있어야 한다.
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.goto(BASE + "/admin/applications", { waitUntil: "networkidle" });
+    const hubs = await p.locator('[data-testid^="admin-hub-"]:not([data-testid="admin-hub-tabs"])').allTextContents();
+    if (hubs.length < 6 || hubs.length > 8) throw new Error(`사이드바 묶음 ${hubs.length}개: ${hubs.join(" / ")}`);
+    const tabs = p.getByTestId("admin-hub-tabs");
+    if (!(await tabs.count())) throw new Error("모집 묶음에 탭 줄이 없음");
+    const tabText = await tabs.innerText();
+    for (const t of ["공고", "지원서", "내 평가", "면접"]) if (!tabText.includes(t)) throw new Error(`모집 탭에 '${t}' 없음: ${tabText}`);
+    if ((await tabs.locator('[aria-selected="true"]').innerText()).trim().split("\n")[0] !== "지원서") throw new Error("지금 탭(지원서) 표시가 안 됨");
+    await tabs.getByRole("tab", { name: /내 평가/ }).click();
+    await p.waitForURL(/\/admin\/evaluations$/, { timeout: 8000 });
+    await p.waitForTimeout(800);
+    if (!(await p.getByTestId("admin-hub-tabs").count())) throw new Error("내 평가 화면이 운영진 틀(탭 줄) 밖에서 열림");
+    // 상세 화면도 부모 탭에 붙는다
+    await p.goto(BASE + "/admin/cohorts", { waitUntil: "networkidle" });
+    const cohortTabs = await p.getByTestId("admin-hub-tabs").innerText();
+    for (const t of ["학생", "팀 프로젝트", "모임", "과제", "공지"]) if (!cohortTabs.includes(t)) throw new Error(`기수 운영 탭에 '${t}' 없음`);
+    return `묶음 ${hubs.length}개 · 모집 탭(공고·지원서·내 평가·면접)·지금 탭 표시 · 내 평가가 운영진 틀 안 · 기수 운영 탭`;
+  });
+
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {
     need();
     // 왜 이 스토리가 있는가: 다운로드 라우트가 응답을 아예 안 보내는 채로
