@@ -196,7 +196,15 @@ router.patch("/admin/users/:id", requireSystem, async (req, res) => {
     return;
   }
   const update: Record<string, unknown> = { updatedAt: new Date() };
-  if (parsed.data.name !== undefined) update.name = parsed.data.name.trim();
+  if (parsed.data.name !== undefined) {
+    // 공백만 넣으면 min(1) 은 통과하지만 trim 뒤 빈 이름이 된다 — 목록에서 사람이 사라진 것처럼 보인다.
+    const name = parsed.data.name.trim();
+    if (!name) {
+      res.status(400).json({ error: "이름을 입력해 주세요." });
+      return;
+    }
+    update.name = name;
+  }
   if (parsed.data.email !== undefined)
     update.email = parsed.data.email.trim().toLowerCase();
   if (parsed.data.isActive !== undefined) update.isActive = parsed.data.isActive;
