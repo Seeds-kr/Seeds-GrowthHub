@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Mic, ArrowRight } from "lucide-react";
 import { api } from "@/lib/mvp3-api";
+import { InterviewSlots } from "@/components/recruit/InterviewSlots";
 
 /**
  * W8 — `/admin/interviews`.
@@ -94,9 +95,11 @@ export default function AdminInterviewsPage() {
           면접
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          일정 전체 보기입니다. 결과 입력은 지원서 상세에서 합니다.
+          면접 시간을 열고, 지원자가 고른 일정을 봅니다. 결과 입력은 지원서 상세에서 합니다.
         </p>
       </div>
+
+      <InterviewSlots />
 
       {data ? (
         <div className="mb-4 flex items-center gap-2 flex-wrap">

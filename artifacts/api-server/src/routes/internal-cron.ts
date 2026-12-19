@@ -10,6 +10,7 @@ import {
 } from "@workspace/db";
 import { notifyDiscord } from "../lib/notify";
 import { logger } from "./../lib/logger";
+import { purgeExpiredApplicants } from "../lib/applicant-purge";
 
 const router: IRouter = Router();
 
@@ -61,6 +62,12 @@ async function alreadySentToday(templateId: string): Promise<boolean> {
  * Counts and titles only. No student data crosses into the payload.
  */
 router.post("/internal/cron/daily-digest", requireCronSecret, async (_req, res) => {
+  // 불합격·철회 지원자 계정 삭제(설계 10 §2). 요약을 이미 보냈어도 매번 돈다 — 여러 번 돌아도 같다.
+  try {
+    await purgeExpiredApplicants();
+  } catch (err) {
+    logger.error({ err }, "applicant purge failed");
+  }
   const templateId = "daily_digest";
   if (await alreadySentToday(templateId)) {
     res.json({ ok: true, skipped: "already sent today" });

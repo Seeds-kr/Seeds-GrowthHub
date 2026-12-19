@@ -28,6 +28,8 @@ type ConvertResult = {
   activationPath?: string;
   activationToken?: string;
   expiresAt?: string;
+  /** 지원하며 만든 계정을 그대로 학생으로 바꿨다(설계 10 §2) — 링크가 없다. */
+  usesApplicantAccount?: boolean;
 };
 
 export default function AdminStudents() {
@@ -63,13 +65,22 @@ export default function AdminStudents() {
         body: {},
       }),
     onSuccess: (data) => {
-      toast({ title: "학생 계정 생성 완료", description: "활성화 링크를 학생에게 전달해주세요." });
       qc.invalidateQueries({ queryKey: ["admin-students"] });
       qc.invalidateQueries({ queryKey: ["admin-applications-accepted-pending"] });
       setConvertOpen(false);
       setSelectedAppId(null);
-      setActivationResult(data);
       setCopied(false);
+      if (data.usesApplicantAccount) {
+        // 지원할 때 만든 계정이 그대로 학생 계정이 됐다 — 전달할 링크가 없다.
+        toast({
+          title: "학생으로 전환했습니다",
+          description: `${data.name} 님은 지원할 때 정한 이메일·비밀번호로 바로 로그인하면 학생 화면이 열립니다.`,
+        });
+        setActivationResult(null);
+        return;
+      }
+      toast({ title: "학생 계정 생성 완료", description: "활성화 링크를 학생에게 전달해주세요." });
+      setActivationResult(data);
     },
     onError: (err: any) => toast({ title: "전환 실패", description: err?.data?.error ?? err.message, variant: "destructive" }),
   });

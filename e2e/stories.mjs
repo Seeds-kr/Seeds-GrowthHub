@@ -16,7 +16,7 @@
  *
  * 계정이 없으면 그 역할은 BLOCKED 로 남긴다. 통과로 세지 않는다.
  */
-import { chromium } from "playwright";
+import { chromium, request as pwRequest } from "playwright";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://127.0.0.1:8088";
 const SHOT = process.env.E2E_SHOT_DIR ?? null;
@@ -180,7 +180,8 @@ console.log("\n── 지원자 (비로그인) ───────────
     await p.waitForTimeout(1800);
     const url = p.url();
     const body = (await p.locator("body").innerText()).slice(0, 300).replace(/\s+/g, " ");
-    if (/success|완료|제출되었/i.test(url + body)) return `완료 화면: ${url}`;
+    // 제출하면 지원자 계정으로 로그인된 채 '내 지원' 으로 간다(설계 10 §2).
+    if (/my-application|success|완료|제출되었|접수되었/i.test(url + body)) return `완료 화면: ${url}`;
     throw new Error(`제출 후 완료 화면이 아님. url=${url} body="${body.slice(0, 120)}"`);
   });
 
@@ -272,6 +273,13 @@ console.log("\n── 운영진 ────────────────
     // 2026-08-11: `select-lifecycle` → `select-lifecycle`. 그 드롭다운이
     // 단계와 결과를 섞은 레거시 컬럼을 쓰고 있어서 심사 단계 전용으로 바꿨다
     // (이슈 #4). 합격·불합격은 이제 이 콤보박스에 없고 최종 결정이 맡는다.
+    // 2026-12-19(설계 10): 단계는 평가 배정·제출·서류 결과로 저절로 바뀌고, 이 드롭다운은 예외용으로
+    // 「단계 직접 바꾸기」 안에 접혀 있다. 지금 단계 표시가 보이는지 보고, 펼쳐서 예외 경로를 주행한다.
+    if (!(await p.getByTestId("current-stage").count())) throw new Error("지금 단계 표시가 없음");
+    const fold = p.locator("summary", { hasText: "단계 직접 바꾸기" });
+    if (!(await fold.count())) throw new Error("'단계 직접 바꾸기' 접기가 없음");
+    await fold.click();
+    await p.waitForTimeout(300);
     const trig = p.locator('[data-testid="select-lifecycle"]');
     if (!(await trig.count())) throw new Error("심사 단계 콤보박스(select-lifecycle)를 못 찾음");
     const before = (await trig.innerText()).trim();
@@ -293,7 +301,8 @@ console.log("\n── 운영진 ────────────────
     await p.waitForTimeout(1600);
     await p.reload({ waitUntil: "networkidle" });
     await p.waitForTimeout(1400);
-    const after = (await p.locator('[data-testid="select-lifecycle"]').innerText()).trim();
+    // 새로고침하면 드롭다운이 다시 접힌다 — 펼치지 않고 「지금 단계」 표시로 본다.
+    const after = (await p.getByTestId("current-stage").innerText()).trim();
     if (after !== picked) throw new Error(`새로고침 후 안 남음: ${before} → ${picked} → ${after}`);
     return `${before} → ${picked} 저장 확인`;
   });
@@ -530,8 +539,16 @@ console.log("\n── 운영진 ────────────────
       grade: "2학년", birthYear: 2006, interestArea: "웹", motivation: "주행", experience: "주행",
       problemAwareness: "주행", expectation: "주행", privacyConsent: true, recruitmentId: id,
       referralSource: "everytime", referralDetail: "주행대 에브리타임", referralSources: ["instagram"],
+      password: `Story-${Date.now()}!`,
     };
-    const applied = await api("/applications", { method: "POST", data: form });
+    // 지원은 계정을 만들고 그 지원자로 로그인시킨다(설계 10) — 운영진 쿠키와 섞이지 않게 따로 낸다.
+    const anon = await pwRequest.newContext();
+    const anonApi = async (path, init = {}) => {
+      const r = await anon.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const applied = await anonApi("/applications", { method: "POST", data: form });
     if (applied.status !== 201) throw new Error(`열린 공고에 지원 ${applied.status}`);
     const listed = await api(`/admin/applications?recruitmentId=${id}`);
     if (listed.j?.total !== 1) throw new Error(`공고별 지원서 ${listed.j?.total}건 (1 이어야)`);
@@ -558,7 +575,8 @@ console.log("\n── 운영진 ────────────────
 
     if ((await api(`/admin/recruitments/${id}`, { method: "PATCH", data: { status: "closed" } })).status !== 200) throw new Error("마감 실패");
     if (await isOpen()) throw new Error("마감했는데 공개 목록에 보임");
-    const late = await api("/applications", { method: "POST", data: { ...form, email: `late${Date.now()}@example.com` } });
+    const late = await anonApi("/applications", { method: "POST", data: { ...form, email: `late${Date.now()}@example.com` } });
+    await anon.dispose();
     if (late.status !== 409) throw new Error(`마감 뒤 지원이 ${late.status} (409 여야)`);
     const del = await api(`/admin/recruitments/${id}`, { method: "DELETE" });
     if (del.status !== 409) throw new Error(`지원서 있는 공고 삭제가 ${del.status} (409 여야)`);
@@ -703,6 +721,131 @@ console.log("\n── 운영진 ────────────────
     const listed = await p.getByTestId("op-meetings").innerText();
     if (!listed.includes("주행 화면 회의") || !listed.includes("주행 킥오프")) throw new Error(`프로젝트 화면 회의 목록: ${listed.replace(/\s+/g, " ").slice(0, 120)}`);
     return "회의·문서 연결 → 프로젝트에 모임 · 액션 아이템 = 프로젝트 할 일 · 없는 프로젝트 400 · 연결 풀기 · 화면 '+ 회의' → 프로젝트 골라진 채 저장 → 돌아와 목록에 보임";
+  });
+
+  await story("O16", "지원자가 계정으로 진행을 보고 면접 시간을 고른다", async () => {
+    need();
+    // 설계 10. 지원 = 계정, 평가 배정·제출로 단계가 저절로 움직이고, 서류 합격자가 선착순으로 칸을 고른다.
+    const call = async (ctx, path, init = {}) => {
+      const r = await ctx.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const admin = p.request;
+    const stamp = Date.now();
+    const link = "https://meet.example.com/seeds-story";
+    const made = await call(admin, "/admin/recruitments", { method: "POST", data: { title: `주행 면접 ${stamp}`, interviewLocationOrLink: link, interviewChangeCutoffHours: 1 } });
+    if (made.status !== 201) throw new Error(`공고 ${made.status}`);
+    const recId = made.j.id;
+    await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { status: "open" } });
+    const form = (n) => ({
+      name: `주행 지원자${n}`, email: `story-iv${n}-${stamp}@example.com`, phone: "010-0000-0000", school: "주행학교",
+      grade: "대학 2학년", birthYear: 2005, interestArea: "웹", motivation: "주행", experience: "주행",
+      problemAwareness: "주행", expectation: "주행", privacyConsent: true, recruitmentId: recId,
+      referralSource: "everytime", password: `Story-${stamp}!`,
+    });
+    const ctxs = [];
+    const apply = async (n) => {
+      const ctx = await pwRequest.newContext(); ctxs.push(ctx);
+      const r = await call(ctx, "/applications", { method: "POST", data: form(n) });
+      if (r.status !== 201) throw new Error(`지원${n} ${r.status} ${JSON.stringify(r.j)}`);
+      return { ctx, appId: r.j.id };
+    };
+    try {
+      const noPw = await call(admin, "/applications", { method: "POST", data: { ...form(9), password: undefined } });
+      if (noPw.status !== 400) throw new Error(`비밀번호 없는 지원이 ${noPw.status} (400 이어야)`);
+      const a1 = await apply(1);
+      const a2 = await apply(2);
+      const dup = await call(a2.ctx, "/applications", { method: "POST", data: form(1) });
+      if (dup.status !== 409 || dup.j?.code !== "email_taken") throw new Error(`같은 이메일 재지원이 ${dup.status}`);
+      const stage = async (id) => (await call(admin, `/admin/applications/${id}`)).j?.applicationStatus;
+      const me1 = await call(a1.ctx, "/applicant/me");
+      if (me1.status !== 200 || me1.j.application?.stage !== "submitted" || me1.j.canBook) throw new Error(`내 지원(접수) ${me1.status} ${JSON.stringify(me1.j)}`);
+      if ((await call(a1.ctx, "/admin/applications")).status < 400) throw new Error("지원자가 운영진 지원서 목록을 열었다");
+
+      // 운영진 자신을 서류 평가자로 → 서류 검토 중 → 평가 제출 → 서류 검토 완료
+      const myId = (await call(admin, "/admin/me")).j.id;
+      const as = await call(admin, `/admin/applications/${a1.appId}/assignments`, { method: "POST", data: { evaluatorId: myId, stage: "document_review" } });
+      if (as.status !== 201) throw new Error(`평가자 배정 ${as.status}`);
+      if ((await stage(a1.appId)) !== "document_review") throw new Error(`배정 뒤 단계 ${await stage(a1.appId)}`);
+      const ev = await call(admin, `/evaluator/applications/${a1.appId}/evaluations`, { method: "POST", data: { stage: "document_review", overallScore: 4, recommendation: "accept" } });
+      if (ev.status >= 300) throw new Error(`평가 제출 ${ev.status}`);
+      if ((await stage(a1.appId)) !== "document_review_completed") throw new Error(`평가 뒤 단계 ${await stage(a1.appId)}`);
+
+      for (const a of [a1, a2]) {
+        const d = await call(admin, `/admin/applications/${a.appId}/document-decision`, { method: "POST", data: { pass: true } });
+        if (d.status !== 200) throw new Error(`서류 합격 ${d.status} ${JSON.stringify(d.j)}`);
+      }
+      if ((await stage(a1.appId)) !== "interview") throw new Error(`서류 합격 뒤 단계 ${await stage(a1.appId)}`);
+
+      const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+      const mk = await call(admin, `/admin/recruitments/${recId}/interview-slots`, { method: "POST", data: { date: tomorrow, from: "10:00", to: "10:40", durationMin: 20, capacity: 1 } });
+      if (mk.status !== 201 || mk.j.created !== 2) throw new Error(`칸 만들기 ${mk.status} ${JSON.stringify(mk.j)}`);
+      const list = await call(a1.ctx, "/applicant/interview-slots");
+      const [s1, s2] = list.j?.items ?? [];
+      if (!s1 || !s2 || s1.remaining !== 1) throw new Error(`지원자에게 보이는 칸 ${JSON.stringify(list.j)}`);
+      if (JSON.stringify(list.j).includes(link)) throw new Error("고르기 전에 링크가 보인다");
+
+      if ((await call(a1.ctx, `/applicant/interview-slots/${s1.id}/book`, { method: "POST" })).status !== 200) throw new Error("지원자1 고르기 실패");
+      const full = await call(a2.ctx, `/applicant/interview-slots/${s1.id}/book`, { method: "POST" });
+      if (full.status !== 409 || full.j?.code !== "slot_full") throw new Error(`찬 칸 고르기가 ${full.status} (409 slot_full 이어야)`);
+      if ((await call(a2.ctx, `/applicant/interview-slots/${s2.id}/book`, { method: "POST" })).status !== 200) throw new Error("지원자2 다른 칸 고르기 실패");
+      const me1b = (await call(a1.ctx, "/applicant/me")).j;
+      if (me1b.interview?.locationOrLink !== link) throw new Error(`고른 뒤 링크가 안 보임 ${JSON.stringify(me1b.interview)}`);
+      if ((await stage(a1.appId)) !== "interview_scheduled") throw new Error(`고른 뒤 단계 ${await stage(a1.appId)}`);
+      if ((await call(admin, `/admin/interview-slots/${s2.id}`, { method: "DELETE" })).status !== 409) throw new Error("예약 있는 칸이 지워졌다");
+
+      if ((await call(a1.ctx, "/applicant/interview", { method: "DELETE" })).status !== 200) throw new Error("취소 실패");
+      if ((await stage(a1.appId)) !== "interview") throw new Error(`취소 뒤 단계 ${await stage(a1.appId)}`);
+      const again = (await call(a2.ctx, "/applicant/interview-slots")).j.items.find((x) => x.id === s1.id);
+      if (again?.remaining !== 1) throw new Error("취소한 칸이 다시 비지 않음");
+
+      // 최종 불합격 → 삭제 예정일이 보인다
+      await call(admin, `/admin/applications/${a2.appId}/final-decision`, { method: "PATCH", data: { finalDecision: "rejected", reason: "주행" } });
+      const me2 = (await call(a2.ctx, "/applicant/me")).j;
+      if (!me2.application?.purgeOn) throw new Error("불합격인데 삭제 예정일이 없음");
+      await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { status: "closed" } });
+      return "지원=계정·중복 409 → 배정(서류 검토 중)·평가(완료) → 서류 합격 → 칸 2개·링크 숨김 → 선착순(찬 칸 409)·링크 보임 → 취소·자리 복구 → 불합격 삭제 예정일";
+    } finally {
+      for (const c of ctxs) await c.dispose();
+    }
+  });
+
+  await story("O17", "운영진·멘토 가입 신청을 총괄이 수락한다", async () => {
+    need();
+    const call = async (ctx, path, init = {}) => {
+      const r = await ctx.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const admin = p.request;
+    const anon = await pwRequest.newContext();
+    try {
+      const email = `story-join${Date.now()}@example.com`;
+      const pw = `Story-${Date.now()}!`;
+      const sent = await call(anon, "/account-requests", { method: "POST", data: { kind: "mentor", name: "주행 멘토 신청", email, password: pw, affiliation: "주행컴퍼니", bio: "주행 소개" } });
+      if (sent.status !== 201) throw new Error(`신청 ${sent.status} ${JSON.stringify(sent.j)}`);
+      const pending = await call(anon, "/admin/login", { method: "POST", data: { email, password: pw } });
+      if (pending.status !== 403 || pending.j?.code !== "signup_pending") throw new Error(`검토 중 로그인이 ${pending.status}`);
+      const wrong = await call(anon, "/admin/login", { method: "POST", data: { email, password: "wrong-password" } });
+      if (wrong.status !== 401) throw new Error(`틀린 비밀번호가 ${wrong.status} (401 — 신청 여부가 드러나면 안 됨)`);
+      const list = await call(admin, "/admin/account-requests?status=pending");
+      if (list.status !== 200) throw new Error(`신청 목록 ${list.status} (검증 운영진이 총괄이 아닌가?)`);
+      const req = list.j.items.find((x) => x.email === email);
+      if (!req) throw new Error("신청이 목록에 없음");
+      if ("passwordHash" in req) throw new Error("신청 목록에 비밀번호 해시가 나간다");
+      const ok = await call(admin, `/admin/account-requests/${req.id}/approve`, { method: "POST", data: { profileId: null } });
+      if (ok.status !== 200) throw new Error(`수락 ${ok.status} ${JSON.stringify(ok.j)}`);
+      const login = await call(anon, "/admin/login", { method: "POST", data: { email, password: pw } });
+      if (login.status !== 200 || !login.j.roles?.includes("mentor")) throw new Error(`수락 뒤 로그인 ${login.status} ${JSON.stringify(login.j?.roles)}`);
+      const prof = await call(anon, "/mentor/profile");
+      if (prof.status !== 200 || prof.j?.affiliation !== "주행컴퍼니") throw new Error(`신청 내용으로 만든 멘토 프로필 ${prof.status} ${JSON.stringify(prof.j)}`);
+      const again = await call(anon, "/account-requests", { method: "POST", data: { kind: "mentor", name: "x", email, password: pw } });
+      if (again.status !== 409) throw new Error(`가입된 이메일 재신청이 ${again.status}`);
+      return "신청 → 검토 중 로그인 403(틀린 비번 401) → 총괄 목록(해시 없음) → 수락 → 로그인·멘토 프로필(신청 내용) → 재신청 409";
+    } finally {
+      await anon.dispose();
+    }
   });
 
   await story("O11", "붙임 파일을 올리고 다시 받는다", async () => {

@@ -576,7 +576,7 @@ components:
 
     UserRole:
       type: string
-      enum: [admin, mentor, student]
+      enum: [admin, mentor, student, applicant]
 
     # Functional ops roles (ADR-002). Orthogonal to UserRole: UserRole says which
     # workspace an account may enter, OpsRole says what it may do inside /admin.

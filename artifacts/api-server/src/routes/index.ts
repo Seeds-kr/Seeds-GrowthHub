@@ -45,11 +45,17 @@ import adminStudiesRouter from "./admin-studies";
 import studentGrowthRouter from "./student-growth";
 import teamMeetingsRouter from "./team-meetings";
 import adminCommunicationsRouter from "./admin-communications";
+import applicantRouter from "./applicant";
+import interviewSlotsRouter from "./interview-slots";
+import accountRequestsRouter from "./account-requests";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(applicationsRouter);
+router.use(applicantRouter);
+router.use(interviewSlotsRouter);
+router.use(accountRequestsRouter);
 router.use(adminRouter);
 router.use(adminDashboardRouter);
 router.use(adminUsersRouter);

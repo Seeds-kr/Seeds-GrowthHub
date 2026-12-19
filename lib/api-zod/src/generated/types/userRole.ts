@@ -15,4 +15,5 @@ export const UserRole = {
   admin: "admin",
   mentor: "mentor",
   student: "student",
+  applicant: "applicant",
 } as const;

@@ -3,6 +3,8 @@ export * from "./users";
 export * from "./evaluation-assignments";
 export * from "./evaluations";
 export * from "./interviews";
+export * from "./interview-slots";
+export * from "./account-requests";
 // decision-logs re-exports FINAL_DECISIONS — already exported by applications.ts.
 export {
   decisionLogsTable,

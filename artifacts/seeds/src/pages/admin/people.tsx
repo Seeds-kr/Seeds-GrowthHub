@@ -119,6 +119,8 @@ export default function AdminPeople() {
         <Button onClick={() => setAdding(true)} data-testid="button-add-person">+ 사람 추가</Button>
       </div>
 
+      {hasOpsRole(me?.opsRoles, "program_lead") ? <AccountRequests /> : null}
+
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1 rounded-md border bg-card p-1" role="tablist">
           {FILTERS.map(([k, label]) => (
@@ -608,5 +610,117 @@ function AddPersonDialog({ open, canAccount, onClose }: { open: boolean; canAcco
       </Dialog>
       <ActivationLink path={link} onClose={() => setLink(null)} />
     </>
+  );
+}
+
+
+/* ───────────────────────── 가입 신청 (설계 10 §5, 총괄만) ───────────────────────── */
+
+type AccountRequest = {
+  id: number;
+  kind: "admin" | "mentor";
+  name: string;
+  email: string;
+  phone: string | null;
+  affiliation: string | null;
+  roleTitle: string | null;
+  bio: string | null;
+  createdAt: string;
+};
+type RequestsResp = { items: AccountRequest[]; linkableMentorProfiles: { id: number; name: string; affiliation: string | null }[] };
+
+function AccountRequests() {
+  const qc = useQueryClient();
+  const reqs = useQuery({
+    queryKey: ["admin-account-requests"],
+    queryFn: () => api<RequestsResp>("/admin/account-requests?status=pending"),
+    retry: false,
+  });
+  const items = reqs.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <section className="mb-6 rounded-lg border border-primary/40 bg-primary/5 p-4" data-testid="account-requests">
+      <h2 className="font-semibold">가입 신청 {items.length}건</h2>
+      <p className="mt-1 text-xs text-muted-foreground">
+        본인이 /join 에서 신청했습니다. 수락하면 신청 때 정한 비밀번호로 바로 로그인할 수 있고, 결과는 메일로 갑니다.
+      </p>
+      <ul className="mt-3 space-y-3">
+        {items.map((r) => (
+          <AccountRequestCard
+            key={r.id}
+            r={r}
+            profiles={reqs.data?.linkableMentorProfiles ?? []}
+            onDone={() => {
+              qc.invalidateQueries({ queryKey: ["admin-account-requests"] });
+              qc.invalidateQueries({ queryKey: ["admin-nav-account-requests"] });
+              qc.invalidateQueries({ queryKey: ["admin", "users"] });
+              qc.invalidateQueries({ queryKey: ["admin-people"] });
+            }}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function AccountRequestCard({ r, profiles, onDone }: { r: AccountRequest; profiles: RequestsResp["linkableMentorProfiles"]; onDone: () => void }) {
+  const [roles, setRoles] = useState<OpsRoleCode[]>(["ops"]);
+  const [profileId, setProfileId] = useState<string>("new");
+  const approve = useMutation({
+    mutationFn: () =>
+      api(`/admin/account-requests/${r.id}/approve`, {
+        method: "POST",
+        body: r.kind === "admin" ? { opsRoles: roles } : { profileId: profileId === "new" ? null : Number(profileId) },
+      }),
+    onSuccess: () => { toast({ title: `${r.name} 님을 수락했습니다`, description: "수락 메일을 보냈습니다." }); onDone(); },
+    onError: (e) => toast({ title: "수락하지 못했습니다", description: errText(e), variant: "destructive" }),
+  });
+  const reject = useMutation({
+    mutationFn: (reason: string) => api(`/admin/account-requests/${r.id}/reject`, { method: "POST", body: reason ? { reason } : {} }),
+    onSuccess: () => { toast({ title: `${r.name} 님의 신청을 거절했습니다` }); onDone(); },
+    onError: (e) => toast({ title: "거절하지 못했습니다", description: errText(e), variant: "destructive" }),
+  });
+  return (
+    <li className="rounded-md border bg-card p-3" data-testid={`account-request-${r.id}`}>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <Badge variant="outline">{r.kind === "admin" ? "운영진" : "멘토"}</Badge>
+        <span className="font-medium">{r.name}</span>
+        <span className="text-sm text-muted-foreground">{r.email}{r.phone ? ` · ${r.phone}` : ""}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleDateString("ko-KR")}</span>
+      </div>
+      {r.affiliation || r.roleTitle ? <p className="mt-1 text-sm">{[r.affiliation, r.roleTitle].filter(Boolean).join(" · ")}</p> : null}
+      {r.bio ? <p className="mt-1 line-clamp-3 whitespace-pre-line text-sm text-muted-foreground">{r.bio}</p> : null}
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        {r.kind === "admin" ? (
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            {OPS_ROLE_ORDER.map((c) => (
+              <label key={c} className="flex items-center gap-1.5 text-xs">
+                <Checkbox checked={roles.includes(c)} onCheckedChange={() => setRoles((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]))} />
+                {OPS_ROLE_LABELS[c]}
+              </label>
+            ))}
+          </div>
+        ) : (
+          <div className="w-64">
+            <Select value={profileId} onValueChange={setProfileId}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="new">새 멘토 프로필 만들기(신청 내용으로)</SelectItem>
+                {profiles.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>기존 프로필에 잇기: {p.name}{p.affiliation ? ` (${p.affiliation})` : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        <div className="ml-auto flex gap-2">
+          <Button size="sm" variant="ghost" disabled={reject.isPending} onClick={() => {
+            const reason = prompt("거절 사유(선택 — 메일에 들어갑니다)") ;
+            if (reason !== null) reject.mutate(reason.trim());
+          }}>거절</Button>
+          <Button size="sm" disabled={approve.isPending || (r.kind === "admin" && roles.length === 0)} onClick={() => approve.mutate()} data-testid={`approve-${r.id}`}>수락</Button>
+        </div>
+      </div>
+    </li>
   );
 }

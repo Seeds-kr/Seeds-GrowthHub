@@ -26,6 +26,7 @@ export const UserRole = {
   admin: "admin",
   mentor: "mentor",
   student: "student",
+  applicant: "applicant",
 } as const;
 
 export type OpsRole = (typeof OpsRole)[keyof typeof OpsRole];

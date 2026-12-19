@@ -30,6 +30,10 @@ export const recruitmentsTable = pgTable(
     opensAt: timestamp("opens_at", { withTimezone: true }),
     closesAt: timestamp("closes_at", { withTimezone: true }),
     status: text("status").notNull().default("draft").$type<RecruitmentStatus>(),
+    // 면접(설계 10 §4). 칸에 장소·링크를 따로 안 적으면 이것을 쓴다.
+    interviewLocationOrLink: text("interview_location_or_link"),
+    // 지원자가 고른 면접 칸을 바꾸거나 취소할 수 있는 마감 — 칸 시작 몇 시간 전까지.
+    interviewChangeCutoffHours: integer("interview_change_cutoff_hours").notNull().default(24),
     createdBy: integer("created_by").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

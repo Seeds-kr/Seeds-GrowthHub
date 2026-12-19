@@ -212,6 +212,8 @@ export const requireAuth: RequestHandler = makeRequireRole([
 export const requireAdmin: RequestHandler = makeRequireRole(["admin"]);
 export const requireMentor: RequestHandler = makeRequireRole(["mentor"]);
 export const requireStudent: RequestHandler = makeRequireRole(["student"]);
+// 지원하며 만든 계정(설계 10 §2). 자기 지원서 화면만 쓴다.
+export const requireApplicant: RequestHandler = makeRequireRole(["applicant"]);
 // Anyone who can carry out an evaluation assignment. The evaluator-role concept
 // was removed (the club has no external evaluators); admins assign other
 // admins/mentors to evaluate applications. Per-application assignment ownership

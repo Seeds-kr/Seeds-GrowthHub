@@ -9,6 +9,7 @@ import {
 } from "@workspace/db";
 import { getEffectiveRoles } from "@workspace/db";
 import { requireOpsRole } from "../lib/auth";
+import { recomputeReviewStage } from "../lib/review-stage";
 
 // ADR-002: recruiting 담당 운영진 + program_lead 만 접근.
 const requireRecruiting = requireOpsRole("recruiting");
@@ -81,6 +82,8 @@ router.post(
       return;
     }
     const row = inserted[0];
+    // 배정이 곧 '서류 검토 중' 의 근거다(설계 10 §3) — 단계를 손으로 바꾸지 않는다.
+    await recomputeReviewStage(appId);
     res.status(201).json({
       id: row.id,
       applicationId: row.applicationId,
@@ -117,6 +120,8 @@ router.delete(
       res.status(404).json({ error: "Not found" });
       return;
     }
+    // 마지막 미제출 평가자를 빼면 '서류 검토 완료' 로, 다 빼면 '접수' 로 돌아간다.
+    await recomputeReviewStage(appId);
     res.json({ ok: true });
   },
 );

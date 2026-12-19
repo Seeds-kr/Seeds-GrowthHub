@@ -33,6 +33,9 @@ export const RESPONSIVE_TIERS: Record<string, ResponsiveTier> = {
   "/recruit": "A",
   "/apply": "A",
   "/apply/success": "A",
+  // 지원자·가입 신청(설계 10) — 휴대폰으로 면접 시간을 고르는 일이 많다.
+  "/my-application": "A",
+  "/join": "A",
   "/people": "A",
   "/mentors": "A",
   "/staff": "A",

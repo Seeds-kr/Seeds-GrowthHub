@@ -24,7 +24,7 @@ function sectionHasActive(section: NavSection, currentPath: string): boolean {
   return section.items.some((item) => isActive(currentPath, item.href));
 }
 
-type BadgeCounts = { tasks: number; teamSupport: number; finance: number; evaluations: number };
+type BadgeCounts = { tasks: number; teamSupport: number; finance: number; evaluations: number; accountRequests: number };
 
 function SidebarContent({
   currentPath,
@@ -191,8 +191,19 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     retry: false,
   });
 
+  // 가입 신청 — 수락·거절은 총괄만 하므로 총괄에게만 센다.
+  const isLead = opsRoles.includes("program_lead");
+  const { data: reqCount } = useQuery({
+    queryKey: ["admin-nav-account-requests"],
+    queryFn: () => api<{ count: number }>("/admin/account-requests/pending-count"),
+    enabled: allowed && isLead,
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const badges = {
     evaluations: (myEvals?.items ?? []).filter((a) => !a.hasEvaluation).length,
+    accountRequests: isLead ? (reqCount?.count ?? 0) : 0,
     tasks: (summary?.overdueTasks.length ?? 0) + (summary?.blockedTasks.length ?? 0),
     teamSupport: summary?.teamSupport.openCount ?? 0,
     finance: summary?.finance.hooks.pendingCount ?? 0,

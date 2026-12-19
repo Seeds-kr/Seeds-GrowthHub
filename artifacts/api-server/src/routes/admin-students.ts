@@ -73,6 +73,57 @@ router.post(
       return;
     }
     const email = app.email.trim().toLowerCase();
+
+    // 지원하며 만든 계정이 있으면 그 계정을 그대로 학생으로 바꾼다(설계 10 §2).
+    // 비밀번호는 지원 때 정한 것 — 활성화 링크가 필요 없다.
+    if (app.userId) {
+      const [own] = await db.select().from(usersTable).where(eq(usersTable.id, app.userId)).limit(1);
+      if (own && own.role === "applicant") {
+        const result = await db.transaction(async (tx) => {
+          await tx
+            .update(usersTable)
+            .set({ role: "student", extraRoles: [], isActive: true, updatedAt: new Date() })
+            .where(eq(usersTable.id, own.id));
+          const [student] = await tx
+            .insert(studentsTable)
+            .values({
+              userId: own.id,
+              applicationId: appId,
+              name: app.name,
+              email: own.email,
+              phone: app.phone,
+              school: app.school,
+              isActive: true,
+            })
+            .returning();
+          if (app.recruitmentId) {
+            const [rec] = await tx
+              .select({ cohortId: recruitmentsTable.cohortId })
+              .from(recruitmentsTable)
+              .where(eq(recruitmentsTable.id, app.recruitmentId))
+              .limit(1);
+            if (rec?.cohortId) {
+              await tx
+                .insert(studentCohortsTable)
+                .values({ studentId: student.id, cohortId: rec.cohortId })
+                .onConflictDoNothing();
+            }
+          }
+          return student;
+        });
+        res.status(201).json({
+          id: result.id,
+          userId: own.id,
+          applicationId: appId,
+          name: result.name,
+          email: result.email,
+          // 링크 없이 바로 로그인한다 — 화면이 이 값을 보고 안내를 바꾼다.
+          usesApplicantAccount: true,
+        });
+        return;
+      }
+    }
+
     const [emailUser] = await db
       .select()
       .from(usersTable)

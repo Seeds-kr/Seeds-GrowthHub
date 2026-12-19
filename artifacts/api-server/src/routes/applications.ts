@@ -1,14 +1,34 @@
 import { Router, type IRouter } from "express";
 import { CreateApplicationBody } from "@workspace/api-zod";
 import { asc, eq } from "drizzle-orm";
-import { db, applicationsTable, recruitmentsTable, isAccepting } from "@workspace/db";
+import { z } from "zod";
+import { db, applicationsTable, recruitmentsTable, usersTable, isAccepting } from "@workspace/db";
+import { hashPassword, setSessionCookie } from "../lib/auth";
+import { createRateLimit } from "../lib/rate-limit";
+import { mailApplicationReceived } from "../lib/recruit-mail";
 
 const router: IRouter = Router();
 
-router.post("/applications", async (req, res) => {
+// 지원하며 계정을 만든다(설계 10 §2). 비밀번호는 생성된 zod(CreateApplicationBody)에 없어
+// 따로 읽는다 — 그쪽은 모르는 키를 조용히 버린다.
+const Password = z.string().min(8).max(200);
+
+// 지원 = 계정 생성이라, 한 곳에서 계정을 마구 찍어 내지 못하게 IP 당 시간당 20건.
+const applyRateLimit = createRateLimit({
+  windowMs: 60 * 60_000,
+  max: 20,
+  message: "지원 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+});
+
+router.post("/applications", applyRateLimit, async (req, res) => {
   const parsed = CreateApplicationBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid application data" });
+    return;
+  }
+  const pw = Password.safeParse((req.body as { password?: unknown })?.password);
+  if (!pw.success) {
+    res.status(400).json({ error: "비밀번호를 8자 이상으로 정해 주세요.", code: "password_required" });
     return;
   }
   const data = parsed.data;
@@ -37,12 +57,28 @@ router.post("/applications", async (req, res) => {
     });
     return;
   }
+  const email = data.email.trim().toLowerCase();
+  const [taken] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, email)).limit(1);
+  if (taken) {
+    res.status(409).json({
+      error: "이미 가입된 이메일입니다. 로그인해서 지원 상태를 확인해 주세요.",
+      code: "email_taken",
+    });
+    return;
+  }
+  const passwordHash = await hashPassword(pw.data);
   try {
-    const [row] = await db
+    const { appId, user } = await db.transaction(async (tx) => {
+      const [user] = await tx
+        .insert(usersTable)
+        .values({ name: data.name.trim(), email, passwordHash, role: "applicant", isActive: true })
+        .returning();
+      const [row] = await tx
       .insert(applicationsTable)
       .values({
+        userId: user.id,
         name: data.name.trim(),
-        email: data.email.trim().toLowerCase(),
+        email,
         phone: data.phone.trim(),
         school: data.school.trim(),
         grade: data.grade.trim(),
@@ -62,8 +98,22 @@ router.post("/applications", async (req, res) => {
         ],
       })
       .returning({ id: applicationsTable.id });
-    res.status(201).json({ id: row.id });
+      return { appId: row.id, user };
+    });
+    // 제출하면 바로 로그인된 상태 — 내 지원 화면으로 간다.
+    setSessionCookie(res, { userId: user.id, role: "applicant", roles: ["applicant"] });
+    const rec = open.find((r) => r.id === recruitmentId);
+    void mailApplicationReceived(
+      { email, name: user.name, applicationId: appId, userId: user.id },
+      rec?.title ?? "Seeds 모집",
+    );
+    res.status(201).json({ id: appId });
   } catch (err) {
+    // 같은 이메일로 거의 동시에 두 번 낸 경우 — users_email_unique 에 걸린다.
+    if ((err as { code?: string }).code === "23505") {
+      res.status(409).json({ error: "이미 가입된 이메일입니다. 로그인해서 지원 상태를 확인해 주세요.", code: "email_taken" });
+      return;
+    }
     req.log.error({ err }, "failed to create application");
     res.status(500).json({ error: "Failed to submit application" });
   }

@@ -47,5 +47,6 @@ export function pickRedirectFor(roles: string[]): string {
   if (roles.includes("admin")) return "/admin";
   if (roles.includes("mentor")) return "/mentor";
   if (roles.includes("student")) return "/student";
+  if (roles.includes("applicant")) return "/my-application";
   return "/login";
 }

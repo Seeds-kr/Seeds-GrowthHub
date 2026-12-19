@@ -152,6 +152,10 @@ export default function EvaluatorApplicationDetail() {
   }
 
   const app = data.application;
+  // 면접 시간·장소(링크) — 이 지원서의 평가자에게 보인다(설계 10 §4). 생성 타입에는 없는 칸이라 넓혀 읽는다.
+  const interview = (data as typeof data & {
+    interview?: { scheduledAt: string | null; locationOrLink: string | null; status: string } | null;
+  }).interview;
 
   return (
     <>
@@ -163,6 +167,23 @@ export default function EvaluatorApplicationDetail() {
         </Link>
         <h1 className="text-2xl font-serif font-bold">{app.name} 평가</h1>
       </div>
+
+      {interview?.scheduledAt ? (
+        <div className="mb-6 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm" data-testid="evaluator-interview">
+          <span className="font-semibold">면접</span>{" "}
+          {new Date(interview.scheduledAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}
+          {interview.locationOrLink ? (
+            <>
+              {" · "}
+              {/^https:\/\//i.test(interview.locationOrLink) ? (
+                <a href={interview.locationOrLink} target="_blank" rel="noreferrer" className="break-all text-primary underline">{interview.locationOrLink}</a>
+              ) : (
+                <span className="break-all">{interview.locationOrLink}</span>
+              )}
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2 space-y-6">

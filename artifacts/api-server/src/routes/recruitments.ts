@@ -83,6 +83,8 @@ router.get("/admin/recruitments", requireRecruiting, async (_req, res) => {
       accepting: isAccepting(r),
       cohortId: r.cohortId,
       cohortName: cohortName ?? null,
+      interviewLocationOrLink: r.interviewLocationOrLink,
+      interviewChangeCutoffHours: r.interviewChangeCutoffHours,
       counts,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
@@ -155,6 +157,9 @@ const Body = z
     opensAt: DateTime,
     closesAt: DateTime,
     status: z.enum(RECRUITMENT_STATUSES).optional(),
+    // 면접(설계 10 §4): 기본 장소·링크와, 지원자가 고른 칸을 바꾸·취소할 수 있는 마감(칸 시작 몇 시간 전).
+    interviewLocationOrLink: z.string().trim().max(500).nullable().optional(),
+    interviewChangeCutoffHours: z.number().int().min(0).max(24 * 14).optional(),
   })
   .strict();
 
@@ -191,6 +196,8 @@ router.post("/admin/recruitments", requireRecruiting, async (req, res) => {
       opensAt: d.opensAt ? new Date(d.opensAt) : null,
       closesAt: d.closesAt ? new Date(d.closesAt) : null,
       status: d.status ?? "draft",
+      interviewLocationOrLink: d.interviewLocationOrLink || null,
+      ...(d.interviewChangeCutoffHours !== undefined && { interviewChangeCutoffHours: d.interviewChangeCutoffHours }),
       createdBy: req.sessionUser!.id,
     })
     .returning();
@@ -223,6 +230,8 @@ router.patch("/admin/recruitments/:id", requireRecruiting, async (req, res) => {
       ...(d.opensAt !== undefined && { opensAt: d.opensAt ? new Date(d.opensAt) : null }),
       ...(d.closesAt !== undefined && { closesAt: d.closesAt ? new Date(d.closesAt) : null }),
       ...(d.status !== undefined && { status: d.status }),
+      ...(d.interviewLocationOrLink !== undefined && { interviewLocationOrLink: d.interviewLocationOrLink || null }),
+      ...(d.interviewChangeCutoffHours !== undefined && { interviewChangeCutoffHours: d.interviewChangeCutoffHours }),
       updatedAt: new Date(),
     })
     .where(eq(recruitmentsTable.id, id))
