@@ -12,7 +12,7 @@ export const lifecycleLabels: Record<string, string> = {
   submitted: "접수",
   document_review: "서류 검토 중",
   document_review_completed: "서류 검토 완료",
-  interview: "면접 단계",
+  interview: "서류 합격 · 면접 시간 고르는 중",
   interview_scheduled: "면접 예정",
   interview_completed: "면접 완료",
   final_decision_made: "최종 결정",

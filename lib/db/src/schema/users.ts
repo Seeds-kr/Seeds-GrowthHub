@@ -8,7 +8,9 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const USER_ROLES = ["admin", "mentor", "student"] as const;
+// `applicant` = 지원서를 내며 만든 계정(설계 10). 자기 지원서(/my-application)만 본다.
+// requireAuth(운영진·멘토·학생)에는 들어가지 않는다. 합격해 학생으로 전환되면 role 이 student 로 바뀐다.
+export const USER_ROLES = ["admin", "mentor", "student", "applicant"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 /**

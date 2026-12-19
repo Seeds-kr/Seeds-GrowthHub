@@ -32,6 +32,7 @@ function sanitizeExtraRoles(
     if (
       typeof r === "string" &&
       (USER_ROLES as readonly string[]).includes(r) &&
+      r !== "applicant" &&
       r !== primary
     ) {
       set.add(r as UserRole);
@@ -110,6 +111,9 @@ router.get("/admin/users", requireAdmin, async (req, res) => {
     filters.push(
       sql`(${usersTable.role} = ${roleParam} OR ${roleParam} = ANY(${usersTable.extraRoles}))`,
     );
+  } else {
+    // 지원자 계정(설계 10)은 사람 목록·평가자 고르기에 섞지 않는다 — 지원자는 지원서 화면에서 본다.
+    filters.push(sql`${usersTable.role} <> 'applicant'`);
   }
 
   const rows = await db
@@ -147,6 +151,11 @@ router.post("/admin/users", requireSystem, async (req, res) => {
   const parsed = CreateUserBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid user data" });
+    return;
+  }
+  // 지원자 계정은 지원서를 낼 때만 생긴다(설계 10) — 운영진이 만드는 계정이 아니다.
+  if (parsed.data.role === "applicant") {
+    res.status(400).json({ error: "지원자 계정은 직접 만들 수 없습니다." });
     return;
   }
   const email = parsed.data.email.trim().toLowerCase();

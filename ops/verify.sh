@@ -102,8 +102,8 @@ setup_copy() {
   docker exec seeds_growthhub_pg pg_dump -U growthhub growthhub | "${PSQL[@]}" -q -d "$VERIFY_DB" >/dev/null || return 1
   local url="${DATABASE_URL%/*}/$VERIFY_DB"
   (cd "$REPO/lib/db" && DATABASE_URL="$url" pnpm run migrate 2>&1 | tail -1) || return 1
-  # 알림은 끈다 — 사본에서 생긴 일이 운영 Discord 로 가면 안 된다.
-  ( unset SEEDS_DISCORD_WEBHOOK_URL
+  # 알림·메일은 끈다 — 사본에서 생긴 일이 운영 Discord 나 실제 메일함(설계 10 메일)으로 가면 안 된다.
+  ( unset SEEDS_DISCORD_WEBHOOK_URL SEEDS_SMTP_USER SEEDS_SMTP_PASS
     DATABASE_URL="$url" PORT="$API_PORT" HOST=127.0.0.1 UPLOAD_DIR="$UPLOADS" \
       nohup node --enable-source-maps "$REPO/artifacts/api-server/dist/index.mjs" >"$UPLOADS/api.log" 2>&1 & )
   sed -e "s|^const ROOT = .*|const ROOT = \"$REPO/artifacts/seeds/dist/public\";|" \

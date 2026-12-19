@@ -16,6 +16,8 @@ import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { koErrorMap } from "@/lib/zod-ko";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getAdminMeQueryKey } from "@workspace/api-client-react";
 import { useOpenRecruitments, closesLabel } from "@/lib/recruitments";
 import { REFERRAL_OPTIONS } from "@/lib/referral";
 
@@ -62,6 +64,11 @@ export default function Apply() {
   const [picked, setPicked] = useState<string>("");
   const [gradeChoice, setGradeChoice] = useState<string>("");
   const [gradeOther, setGradeOther] = useState("");
+  // 지원하며 계정을 만든다(설계 10 §2). 생성된 폼 스키마에 없는 값이라 따로 들고 있다.
+  const [password, setPassword] = useState("");
+  const [password2, setPassword2] = useState("");
+  const [pwError, setPwError] = useState("");
+  const queryClient = useQueryClient();
   const recruitment = items.length === 1 ? items[0] : items.find((r) => String(r.id) === picked);
 
   const onSubmit = (data: ApplyFormValues) => {
@@ -69,9 +76,22 @@ export default function Apply() {
       toast({ title: "지원할 모집을 골라 주세요.", variant: "destructive" });
       return;
     }
-    createMutation.mutate({ data: { ...data, recruitmentId: recruitment.id } }, {
+    if (password.length < 8) {
+      setPwError("비밀번호를 8자 이상으로 정해 주세요.");
+      return;
+    }
+    if (password !== password2) {
+      setPwError("비밀번호 확인이 다릅니다.");
+      return;
+    }
+    setPwError("");
+    // password 는 생성된 요청 타입에 없어 넓혀 보낸다(서버가 따로 읽는다).
+    const body = { ...data, recruitmentId: recruitment.id, password } as typeof data & { recruitmentId: number };
+    createMutation.mutate({ data: body }, {
       onSuccess: () => {
-        setLocation("/apply/success");
+        // 제출하면 바로 로그인된 상태 — 내 지원 화면으로.
+        queryClient.invalidateQueries({ queryKey: getAdminMeQueryKey() });
+        setLocation("/my-application");
       },
       onError: (e: any) => {
         // 409 = 그사이 모집이 마감됨. 서버 문구를 그대로 보여준다.
@@ -332,6 +352,28 @@ export default function Apply() {
                   </FormItem>
                 );
               }} />
+            </div>
+
+            {/* 계정 (설계 10 §2) */}
+            <div className="space-y-4 pt-6 border-t border-border">
+              <h2 className="text-xl font-serif font-bold">계정 만들기</h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                지원서를 내면 위에 적은 <span className="font-medium text-foreground">이메일</span>과 아래 비밀번호로 계정이 만들어집니다.
+                로그인해서 서류·면접 진행 상황을 확인하고, 서류에 합격하면 면접 시간을 직접 고릅니다.
+                <br />
+                불합격하거나 지원을 철회하면 <span className="font-medium text-foreground">결과 안내 7일 뒤 계정과 지원서 개인정보가 삭제</span>됩니다.
+              </p>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="apply-password" className="text-sm font-medium">비밀번호 * <span className="font-normal text-muted-foreground">(8자 이상)</span></label>
+                  <Input id="apply-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="input-password" />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="apply-password2" className="text-sm font-medium">비밀번호 확인 *</label>
+                  <Input id="apply-password2" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} data-testid="input-password-confirm" />
+                </div>
+              </div>
+              {pwError ? <p className="text-sm font-medium text-destructive" role="alert">{pwError}</p> : null}
             </div>
 
             {/* 동의 및 제출 */}

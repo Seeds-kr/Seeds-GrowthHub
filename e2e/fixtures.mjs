@@ -83,7 +83,11 @@ log(`멘토 #${mentor.id}`);
 
 let student = ((await ok("GET", "/admin/students")).items ?? []).find((s) => s.email === STUDENT.email);
 if (!student) {
+  // 지원하며 계정이 생기고(설계 10 §2) 응답이 그 지원자로 로그인시킨다 — 운영진 쿠키를 지켰다가 되돌린다.
+  // 학생 비밀번호는 여기서 정한 것이 그대로 학생 계정 비밀번호가 된다(전환 때 같은 계정을 쓴다).
+  const adminCookie = cookie;
   const app = await ok("POST", "/applications", {
+    password: STUDENT.password,
     name: "검증 학생", email: STUDENT.email, phone: "010-0000-0000", school: "검증학교", grade: "2학년",
     birthYear: 2006, interestArea: "웹", motivation: "검증 픽스처", experience: "검증 픽스처",
     problemAwareness: "검증 픽스처", expectation: "검증 픽스처", privacyConsent: true,
@@ -91,6 +95,7 @@ if (!student) {
     // 지정하지 않은 지원은 409 recruitment_required 로 막힌다(2026-12-19 새벽 검증 실패).
     recruitmentId: rec.id,
   });
+  cookie = adminCookie;
   await ok("PATCH", `/admin/applications/${app.id}/final-decision`, { finalDecision: "accepted", reason: "검증 픽스처" });
   student = await ok("POST", `/admin/applications/${app.id}/convert-to-student`, { password: STUDENT.password });
 }

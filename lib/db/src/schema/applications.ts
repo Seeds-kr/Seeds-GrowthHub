@@ -7,6 +7,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 import { recruitmentsTable } from "./recruitments";
+import { usersTable } from "./users";
 
 // Legacy MVP1 status (kept for backward compatibility).
 export const APPLICATION_STATUSES = [
@@ -101,6 +102,11 @@ export const applicationsTable = pgTable("applications", {
   recruitmentId: integer("recruitment_id").references(() => recruitmentsTable.id, {
     onDelete: "restrict",
   }),
+  // 지원하며 만든 계정(설계 10 §2). 옛 지원서·계정 없이 낸 지원서는 비어 있다.
+  // 불합격 계정을 지우면(정기 작업) 연결만 풀린다.
+  userId: integer("user_id").references(() => usersTable.id, { onDelete: "set null" }),
+  // 최종 결정(합격·불합격·철회…)이 마지막으로 내려진 때. 불합격·철회 계정 삭제 기한의 기준.
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
   submittedAt: timestamp("submitted_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

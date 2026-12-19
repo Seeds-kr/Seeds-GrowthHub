@@ -97,7 +97,7 @@ export type NavItem = {
    * Badges are "currently open" counts, not an inbox — there is deliberately
    * no read state (design/05 §5.3), so no notifications table is needed.
    */
-  badgeKey?: "tasks" | "teamSupport" | "finance" | "evaluations";
+  badgeKey?: "tasks" | "teamSupport" | "finance" | "evaluations" | "accountRequests";
 };
 
 export type NavSection = {
@@ -138,7 +138,8 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       // 사용자·사람들 프로필·역할 & 권한·평가 담당자 네 화면을 하나로 합쳤다(2026-12-05).
       // 한 사람의 계정·권한·공개 프로필·평가를 오가며 고쳐야 했다. 옛 주소는 여기로 넘긴다.
-      { href: "/admin/people", label: "사람", icon: UserSquare2 },
+      // 배지 = 검토 중인 운영진·멘토 가입 신청(총괄에게만 센다, 설계 10 §5).
+      { href: "/admin/people", label: "사람", icon: UserSquare2, badgeKey: "accountRequests" },
       { href: "/admin/cohorts", label: "기수", icon: Users },
       { href: "/admin/programs", label: "프로그램", icon: FolderKanban },
       // W8 — `/admin/members` 제거. IA v2 트리에 Members 항목이 있으나, §7.2 매핑표는

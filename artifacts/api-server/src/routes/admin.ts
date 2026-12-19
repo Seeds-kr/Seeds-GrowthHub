@@ -21,6 +21,7 @@ import {
   INTERVIEW_STATUSES,
   type InterviewStatus,
   decisionLogsTable,
+  accountRequestsTable,
   usersTable,
   getEffectiveRoles,
   getOpsRoles,
@@ -32,6 +33,7 @@ import {
   getCurrentUser,
   requireOpsRole,
   setSessionCookie,
+  verifyPassword,
 } from "../lib/auth";
 
 // ADR-002: 모집/선발 데이터는 recruiting 담당 + program_lead 만 접근.
@@ -71,6 +73,25 @@ router.post("/admin/login", loginRateLimit, async (req, res) => {
   }
   const user = await authenticateUser(parsed.data.email, parsed.data.password);
   if (!user) {
+    // 가입 신청이 검토 중인 사람(설계 10 §5)에게는 그렇다고 알려 준다 — 비밀번호가 맞을 때만.
+    // 틀린 비밀번호로는 신청 여부가 드러나지 않는다.
+    const [pending] = await db
+      .select({ hash: accountRequestsTable.passwordHash })
+      .from(accountRequestsTable)
+      .where(
+        and(
+          eq(accountRequestsTable.email, parsed.data.email.trim().toLowerCase()),
+          eq(accountRequestsTable.status, "pending"),
+        ),
+      )
+      .limit(1);
+    if (pending?.hash && (await verifyPassword(parsed.data.password, pending.hash))) {
+      res.status(403).json({
+        error: "가입 신청을 검토 중입니다. 총괄 운영진이 수락하면 로그인할 수 있고, 결과는 메일로 알려 드립니다.",
+        code: "signup_pending",
+      });
+      return;
+    }
     res.status(401).json({ error: "Invalid credentials" });
     return;
   }

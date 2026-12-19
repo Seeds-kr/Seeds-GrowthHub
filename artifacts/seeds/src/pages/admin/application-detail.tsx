@@ -11,7 +11,8 @@ import {
   getGetApplicationQueryKey,
   getListApplicationsQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/mvp3-api";
 import { Loader2, ArrowLeft, Save, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -104,6 +105,31 @@ export default function AdminApplicationDetail() {
     queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(appId) });
     queryClient.invalidateQueries({ queryKey: getListApplicationsQueryKey() });
   };
+
+  // 서류 합격/불합격(설계 10 §3). 단계는 평가 배정·제출로 저절로 움직이고, 사람이 정하는 것은 이것 하나다.
+  const documentDecision = useMutation({
+    mutationFn: (pass: boolean) =>
+      api(`/admin/applications/${appId}/document-decision`, { method: "POST", body: { pass } }),
+    onSuccess: (_d, pass) => {
+      toast({ title: pass ? "서류 합격 — 지원자가 면접 시간을 고를 수 있습니다" : "서류 불합격으로 정했습니다", description: "지원자에게 결과 메일을 보냈습니다." });
+      refresh();
+    },
+    onError: (e) =>
+      toast({ title: "정하지 못했습니다", description: e instanceof ApiError ? (e.data as { error?: string })?.error : undefined, variant: "destructive" }),
+  });
+  const decideDocument = (pass: boolean) => {
+    const docs = (application?.assignments ?? []).filter((a) => a.stage === "document_review");
+    const pending = docs.filter((a) => a.status !== "completed").length;
+    const warn = docs.length === 0 ? "\n\n⚠️ 서류 평가자가 배정되지 않았습니다." : pending > 0 ? `\n\n⚠️ 아직 ${pending}명의 평가가 들어오지 않았습니다.` : "";
+    const msg = pass
+      ? `서류 합격으로 정할까요? 지원자가 로그인해 면접 시간을 고를 수 있게 되고, 결과 메일이 갑니다.${warn}`
+      : `서류 불합격으로 정할까요? 최종 결정이 '불합격' 이 되고 결과 메일이 갑니다. 지원자 계정은 7일 뒤 삭제됩니다.${warn}`;
+    if (confirm(msg)) documentDecision.mutate(pass);
+  };
+  const inDocStage =
+    !!application &&
+    application.finalDecision === "pending" &&
+    ["submitted", "document_review", "document_review_completed"].includes(application.applicationStatus);
 
   const handleSaveStatus = () => {
     if (!lifecycle) return;
@@ -447,8 +473,29 @@ export default function AdminApplicationDetail() {
         <div className="space-y-6">
           {/* MVP1 status / note */}
           <div className="bg-muted border border-border p-6 sticky top-24 space-y-4">
-            <h2 className="text-lg font-serif font-bold">관리자 메모 / 상태</h2>
-            <div>
+            <h2 className="text-lg font-serif font-bold">심사 단계 / 메모</h2>
+            <div className="space-y-2">
+              <div className="text-sm">
+                지금 단계: <span className="font-semibold" data-testid="current-stage">{lifecycleLabels[application.applicationStatus] ?? application.applicationStatus}</span>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                단계는 저절로 바뀝니다 — 평가자를 배정하면 <b>서류 검토 중</b>, 배정된 평가가 모두 들어오면 <b>서류 검토 완료</b>,
+                서류 합격 뒤 지원자가 면접 시간을 고르면 <b>면접 예정</b>, 면접 기록을 완료로 저장하면 <b>면접 완료</b>.
+              </p>
+              {inDocStage ? (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <Button onClick={() => decideDocument(true)} disabled={documentDecision.isPending} data-testid="button-document-pass">
+                    서류 합격
+                  </Button>
+                  <Button variant="outline" onClick={() => decideDocument(false)} disabled={documentDecision.isPending} data-testid="button-document-fail">
+                    서류 불합격
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            <details className="rounded border border-border bg-background/60 p-2 text-sm">
+              <summary className="cursor-pointer text-xs text-muted-foreground">단계 직접 바꾸기 (예외 — 잘못 바뀌었을 때만)</summary>
+            <div className="mt-2">
               <Label>심사 단계</Label>
               <Select
                 value={lifecycle}
@@ -466,9 +513,10 @@ export default function AdminApplicationDetail() {
               {/* 면접·최종 결정 단계는 여기서 고르지 않는다. 각각 아래 면접 폼과
                   최종 결정 버튼이 쓴다 — 한 사실을 두 곳에서 적으면 갈라진다. */}
               <p className="mt-1 text-xs text-muted-foreground">
-                면접 예정·완료는 아래 면접 일정에서, 합격·불합격은 최종 결정에서 정합니다.
+                면접 예정·완료는 아래 면접 일정에서, 합격·불합격은 최종 결정에서 정합니다. 바꾼 뒤 아래 저장을 누르세요.
               </p>
             </div>
+            </details>
             <div>
               <Label>관리자 메모</Label>
               <Textarea

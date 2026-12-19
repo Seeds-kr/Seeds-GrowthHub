@@ -129,8 +129,8 @@ export const AdminLoginResponse = zod.object({
   id: zod.number(),
   email: zod.string(),
   name: zod.string(),
-  role: zod.enum(["admin", "mentor", "student"]),
-  roles: zod.array(zod.enum(["admin", "mentor", "student"])),
+  role: zod.enum(["admin", "mentor", "student", "applicant"]),
+  roles: zod.array(zod.enum(["admin", "mentor", "student", "applicant"])),
   opsRoles: zod.array(
     zod.enum([
       "program_lead",
@@ -158,8 +158,8 @@ export const AdminMeResponse = zod.object({
   id: zod.number(),
   email: zod.string(),
   name: zod.string(),
-  role: zod.enum(["admin", "mentor", "student"]),
-  roles: zod.array(zod.enum(["admin", "mentor", "student"])),
+  role: zod.enum(["admin", "mentor", "student", "applicant"]),
+  roles: zod.array(zod.enum(["admin", "mentor", "student", "applicant"])),
   opsRoles: zod.array(
     zod.enum([
       "program_lead",
@@ -652,7 +652,7 @@ export const UpdateApplicationResponse = zod.object({
  * @summary List users (evaluators + admins)
  */
 export const ListUsersQueryParams = zod.object({
-  role: zod.enum(["admin", "mentor", "student"]).optional(),
+  role: zod.enum(["admin", "mentor", "student", "applicant"]).optional(),
 });
 
 export const ListUsersResponse = zod.object({
@@ -661,8 +661,10 @@ export const ListUsersResponse = zod.object({
       id: zod.number(),
       name: zod.string(),
       email: zod.string(),
-      role: zod.enum(["admin", "mentor", "student"]),
-      extraRoles: zod.array(zod.enum(["admin", "mentor", "student"])),
+      role: zod.enum(["admin", "mentor", "student", "applicant"]),
+      extraRoles: zod.array(
+        zod.enum(["admin", "mentor", "student", "applicant"]),
+      ),
       opsRoles: zod.array(
         zod.enum([
           "program_lead",
@@ -701,8 +703,10 @@ export const CreateUserBody = zod.object({
     .string()
     .min(createUserBodyPasswordMin)
     .max(createUserBodyPasswordMax),
-  role: zod.enum(["admin", "mentor", "student"]),
-  extraRoles: zod.array(zod.enum(["admin", "mentor", "student"])).optional(),
+  role: zod.enum(["admin", "mentor", "student", "applicant"]),
+  extraRoles: zod
+    .array(zod.enum(["admin", "mentor", "student", "applicant"]))
+    .optional(),
   opsRoles: zod
     .array(
       zod.enum([
@@ -741,7 +745,9 @@ export const UpdateUserBody = zod.object({
     .max(updateUserBodyPasswordMax)
     .optional(),
   isActive: zod.boolean().optional(),
-  extraRoles: zod.array(zod.enum(["admin", "mentor", "student"])).optional(),
+  extraRoles: zod
+    .array(zod.enum(["admin", "mentor", "student", "applicant"]))
+    .optional(),
   opsRoles: zod
     .array(
       zod.enum([
@@ -761,8 +767,8 @@ export const UpdateUserResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
   email: zod.string(),
-  role: zod.enum(["admin", "mentor", "student"]),
-  extraRoles: zod.array(zod.enum(["admin", "mentor", "student"])),
+  role: zod.enum(["admin", "mentor", "student", "applicant"]),
+  extraRoles: zod.array(zod.enum(["admin", "mentor", "student", "applicant"])),
   opsRoles: zod.array(
     zod.enum([
       "program_lead",

@@ -60,10 +60,14 @@ export default function AdminLogin() {
           if (effective.includes("admin")) setLocation("/admin");
           else if (effective.includes("mentor")) setLocation("/mentor");
           else if (effective.includes("student")) setLocation("/student");
+          else if (effective.includes("applicant")) setLocation("/my-application");
           else setLocation("/admin");
         },
         onError: (err: any) => {
-          if (err.status === 401) {
+          if (err.status === 403 && err?.data?.code === "signup_pending") {
+            // 운영진·멘토 가입 신청이 아직 검토 중(설계 10 §5). 서버 문구를 그대로.
+            setErrorMsg(err.data.error ?? "가입 신청을 검토 중입니다.");
+          } else if (err.status === 401) {
             setErrorMsg("이메일 또는 비밀번호가 올바르지 않습니다.");
           } else {
             setErrorMsg("로그인 중 오류가 발생했습니다.");
@@ -204,14 +208,17 @@ export default function AdminLogin() {
 
             <div className="mt-8 pt-6 border-t border-border space-y-3 text-sm">
               <p className="text-muted-foreground">
-                계정이 아직 없으신가요?{" "}
-                <Link href="/recruit" className="text-primary font-medium hover:underline">
-                  다음 기수 모집 보기
-                </Link>
+                지원하셨나요? 지원할 때 정한 이메일·비밀번호로 로그인하면 진행 상황을 볼 수 있어요.
               </p>
               <p className="text-muted-foreground">
-                합격 안내 메일에 포함된{" "}
-                <span className="text-foreground font-medium">활성화 링크</span>로 처음 비밀번호를 설정하실 수 있어요.
+                계정이 아직 없으신가요?{" "}
+                <Link href="/recruit" className="text-primary font-medium hover:underline">
+                  모집 보기
+                </Link>
+                {" · "}
+                <Link href="/join" className="text-primary font-medium hover:underline" data-testid="link-join">
+                  운영진·멘토 가입 신청
+                </Link>
               </p>
             </div>
           </div>

@@ -7,9 +7,11 @@ import {
   evaluationAssignmentsTable,
   EVALUATION_STAGES,
   evaluationsTable,
+  interviewsTable,
   usersTable,
 } from "@workspace/db";
 import { requireAdminOrMentor } from "../lib/auth";
+import { recomputeReviewStage } from "../lib/review-stage";
 
 const router: IRouter = Router();
 
@@ -153,12 +155,25 @@ router.get(
           eq(evaluationsTable.evaluatorId, me.id),
         ),
       );
+    // 면접 시간·장소(링크) — 이 지원서의 평가자에게는 보인다(설계 10 §4).
+    const [iv] = await db
+      .select({
+        scheduledAt: interviewsTable.scheduledAt,
+        locationOrLink: interviewsTable.locationOrLink,
+        status: interviewsTable.status,
+      })
+      .from(interviewsTable)
+      .where(eq(interviewsTable.applicationId, appId))
+      .limit(1);
     res.json({
       application: {
         ...app,
         submittedAt: app.submittedAt.toISOString(),
         updatedAt: app.updatedAt.toISOString(),
       },
+      interview: iv
+        ? { scheduledAt: iv.scheduledAt ? iv.scheduledAt.toISOString() : null, locationOrLink: iv.locationOrLink, status: iv.status }
+        : null,
       myAssignments: myAssignments.map((a) => ({
         ...a,
         assignedAt: a.assignedAt.toISOString(),
@@ -245,6 +260,8 @@ router.post(
       .update(evaluationAssignmentsTable)
       .set({ status: "completed" })
       .where(eq(evaluationAssignmentsTable.id, assignment.id));
+    // 배정된 서류 평가가 모두 들어오면 '서류 검토 완료'(설계 10 §3).
+    await recomputeReviewStage(appId);
 
     res.json({
       id: row.id,

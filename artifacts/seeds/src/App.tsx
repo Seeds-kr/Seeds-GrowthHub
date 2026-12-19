@@ -19,6 +19,8 @@ const Faq = page(() => import("@/pages/faq"));
 const Recruit = page(() => import("@/pages/recruit"));
 const Apply = page(() => import("@/pages/apply"));
 const ApplySuccess = page(() => import("@/pages/apply-success"));
+const MyApplication = page(() => import("@/pages/my-application"));
+const Join = page(() => import("@/pages/join"));
 
 const AdminLogin = page(() => import("@/pages/admin/login"));
 const AdminDashboard = page(() => import("@/pages/admin/dashboard"));
@@ -174,6 +176,8 @@ function Router() {
       <Route path="/recruit" component={Recruit} />
       <Route path="/apply" component={Apply} />
       <Route path="/apply/success" component={ApplySuccess} />
+      <Route path="/my-application" component={MyApplication} />
+      <Route path="/join" component={Join} />
       <Route path="/people" component={PeoplePage} />
       <Route path="/mentors" component={PeoplePage} />
       <Route path="/staff" component={PeoplePage} />
