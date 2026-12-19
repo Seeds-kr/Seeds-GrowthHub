@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useEvaluatorBase } from "@/lib/evaluator-base";
 import { Link, useParams } from "wouter";
 import {
   useGetEvaluatorApplication,
@@ -41,6 +42,7 @@ export default function EvaluatorApplicationDetail() {
   });
 
   const submit = useSubmitEvaluation();
+  const base = useEvaluatorBase();
   const stages = useMemo(
     () => (data?.myAssignments ?? []).map((a) => a.stage),
     [data],
@@ -141,7 +143,7 @@ export default function EvaluatorApplicationDetail() {
           <p className="text-muted-foreground">
             이 지원서를 열람할 권한이 없거나 존재하지 않습니다.
           </p>
-          <Link href="/evaluator">
+          <Link href={base}>
             <Button variant="outline" className="mt-4">
               목록으로
             </Button>
@@ -160,7 +162,7 @@ export default function EvaluatorApplicationDetail() {
   return (
     <>
       <div className="mb-6 flex items-center gap-4">
-        <Link href="/evaluator">
+        <Link href={base}>
           <Button variant="outline" size="icon" className="">
             <ArrowLeft className="w-4 h-4" />
           </Button>
@@ -227,9 +229,15 @@ export default function EvaluatorApplicationDetail() {
         </div>
 
         <div>
-          <div className="bg-muted border border-border p-6 sticky top-24 space-y-4">
+          <div className="space-y-4 rounded-lg border border-border bg-muted p-6 shadow-sm lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
             <h2 className="text-lg font-serif font-bold">평가서</h2>
 
+            {/* 평가 단계는 서류·면접 둘 다 배정됐을 때만 고른다. 하나뿐이면(대부분 서류) 고를 게 없다 — 2026-12-19. */}
+            {stages.length <= 1 ? (
+              <p className="text-sm text-muted-foreground" data-testid="eval-stage-label">
+                {stageLabels[stages[0] ?? "document_review"] ?? "서류 평가"}
+              </p>
+            ) : (
             <div>
               <Label>평가 단계</Label>
               <Select value={stage} onValueChange={(v) => setStage(v as EvaluationStage)}>
@@ -249,6 +257,7 @@ export default function EvaluatorApplicationDetail() {
                 </SelectContent>
               </Select>
             </div>
+            )}
 
             <p className="text-xs text-muted-foreground">1 부족 · 2 아쉬움 · 3 보통 · 4 좋음 · 5 매우 우수. 같은 숫자를 다시 누르면 지워집니다(종합 점수 빼고).</p>
             <ScoreInput label="동기" value={motivationScore} onChange={setMotivationScore} testId="input-motivation" />

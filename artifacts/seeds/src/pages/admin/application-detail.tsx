@@ -472,7 +472,7 @@ export default function AdminApplicationDetail() {
 
         <div className="space-y-6">
           {/* MVP1 status / note */}
-          <div className="bg-muted border border-border p-6 sticky top-24 space-y-4">
+          <div className="bg-muted border border-border p-6 space-y-4">
             <h2 className="text-lg font-serif font-bold">심사 단계 / 메모</h2>
             <div className="space-y-2">
               <div className="text-sm">

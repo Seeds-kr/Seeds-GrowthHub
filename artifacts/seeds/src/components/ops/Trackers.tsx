@@ -42,7 +42,7 @@ export function Trackers({ projectId, staff }: { projectId: number; staff: Staff
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">현황표</h2>
-          <p className="text-sm text-muted-foreground">어디에 무엇을 했는지 대상별로 상태를 남깁니다. 대상은 연락처록에 남아 다음에 다시 씁니다.</p>
+          <p className="text-sm text-muted-foreground">어디에 무엇을 했는지 대상별로 상태를 남깁니다.</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => setEditing("new")} data-testid="button-new-tracker">+ 현황표 추가</Button>
       </div>
@@ -129,7 +129,7 @@ function TrackerCard({ t, staff, defaultOpen, onChanged, onEdit }: { t: Tracker;
               </thead>
               <tbody>
                 {shown.map((x) => (
-                  <ItemRow key={x.id} t={t} x={x} staff={staff} onPatch={(body) => patch.mutate({ id: x.id, body })} onDelete={() => { if (confirm(`"${x.label}" 행을 지울까요? 연락처록의 대상은 남습니다.`)) remove.mutate(x.id); }} />
+                  <ItemRow key={x.id} t={t} x={x} staff={staff} onPatch={(body) => patch.mutate({ id: x.id, body })} onDelete={() => { if (confirm(`"${x.label}" 행을 지울까요?`)) remove.mutate(x.id); }} />
                 ))}
                 {shown.length === 0 ? <tr><td colSpan={9} className="px-2 py-4 text-center text-muted-foreground">행이 없습니다.</td></tr> : null}
               </tbody>
@@ -248,7 +248,7 @@ function AddItem({ t, onAdded }: { t: Tracker; onAdded: () => void }) {
     <div className="space-y-2 rounded-md border border-dashed p-3">
       {t.contactKind ? (
         <div className="flex gap-3 text-xs">
-          <label className="flex items-center gap-1"><input type="radio" checked={mode === "pick"} onChange={() => setMode("pick")} /> 연락처록에서 고르기 ({choices.length})</label>
+          <label className="flex items-center gap-1"><input type="radio" checked={mode === "pick"} onChange={() => setMode("pick")} /> 예전에 쓴 대상에서 고르기 ({choices.length})</label>
           <label className="flex items-center gap-1"><input type="radio" checked={mode === "new"} onChange={() => setMode("new")} /> 새 대상</label>
         </div>
       ) : null}
@@ -343,7 +343,7 @@ function TrackerDialog({ projectId, tracker, open, onClose, onSaved }: { project
             <Input id="tr-checks" value={checkpoints} onChange={(e) => setCheckpoints(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label>연락처록 구분 (선택 · 고르면 대상을 연락처록에서 고르고 새 대상도 거기 남습니다)</Label>
+            <Label>대상 구분 (선택 · 고르면 예전 프로젝트에서 쓴 대상을 다시 고를 수 있습니다)</Label>
             <Select value={kind} onValueChange={setKind}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -354,7 +354,7 @@ function TrackerDialog({ projectId, tracker, open, onClose, onSaved }: { project
           </div>
         </div>
         <DialogFooter className="gap-2">
-          {tracker ? <Button variant="ghost" className="mr-auto text-destructive" onClick={() => { if (confirm(`"${tracker.title}" 과 그 행 ${tracker.counts.total}개를 지울까요? 연락처록은 남습니다.`)) remove.mutate(); }}>현황표 삭제</Button> : null}
+          {tracker ? <Button variant="ghost" className="mr-auto text-destructive" onClick={() => { if (confirm(`"${tracker.title}" 과 그 행 ${tracker.counts.total}개를 지울까요?`)) remove.mutate(); }}>현황표 삭제</Button> : null}
           <Button variant="outline" onClick={onClose}>취소</Button>
           <Button disabled={!title.trim() || list.length < 2 || save.isPending} onClick={() => save.mutate()} data-testid="button-save-tracker">저장</Button>
         </DialogFooter>
