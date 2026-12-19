@@ -40,8 +40,18 @@ const TYPES = {
 // 옛 주소 seeds.harvester.kr(공용 터널)와 www 는 대표 주소로 넘긴다. 보기(GET/HEAD)는 301,
 // 쓰기(POST 등)는 308 — 열어 둔 옛 탭의 요청이 GET 으로 바뀌어 사라지지 않게.
 // localhost·127.0.0.1(같은 기계의 검증·브랜치 시험)은 건드리지 않는다.
-const CANONICAL_HOST = process.env.CANONICAL_HOST ?? "seedsgrow.org";
-const REDIRECT_HOSTS = new Set(["seeds.harvester.kr", "www.seedsgrow.org"]);
+//
+// 2026-12-19: 대표 주소는 설정 하나(CANONICAL_HOST, 송도 .env)로 정한다 — 지금은 seeds.codes, 나중에
+// seedsgrow.org 로 되돌릴 예정. 우리 주소(SEEDS_HOSTS) 가운데 대표가 아닌 것은 모두 대표로 넘긴다.
+// 그래서 어느 주소로 들어와도 열리고, 검색·메일 링크·로그인 쿠키는 대표 주소 하나로 모인다.
+const CANONICAL_HOST = (process.env.CANONICAL_HOST ?? "seedsgrow.org").toLowerCase();
+const OUR_HOSTS = (process.env.SEEDS_HOSTS ?? "seeds.codes,www.seeds.codes,seedsgrow.org,www.seedsgrow.org,seeds.harvester.kr")
+  .split(",")
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+const REDIRECT_HOSTS = new Set(OUR_HOSTS.filter((h) => h !== CANONICAL_HOST));
+// 빌드된 index.html·seo-pages.json 에 박힌 주소. 내보낼 때 대표 주소로 바꿔 끼운다.
+const BAKED_ORIGIN = "https://seedsgrow.org";
 
 // ── 검색(SEO) ───────────────────────────────────────────────────────────────
 // 페이지별 제목·설명·본문 요약의 출처는 artifacts/seeds/src/lib/seo-pages.json 하나다.
@@ -68,7 +78,8 @@ const PERSON_PATH = /^\/people\/(mentor|staff|member)\/(\d+)$/;
 const PEOPLE_KINDS = ["mentor", "staff", "member"];
 
 function origin() {
-  return seo()?.origin ?? `https://${CANONICAL_HOST}`;
+  // 대표 주소가 정본이다. seo-pages.json 의 origin 은 예전 값이라 따르지 않는다(2026-12-19).
+  return `https://${CANONICAL_HOST}`;
 }
 
 function robotsTxt() {
@@ -203,6 +214,8 @@ function serveHtml(urlPath, res) {
     }
     const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
     if (meta?.noindex) headers["X-Robots-Tag"] = "noindex, nofollow";
+    // og:image·구조화 데이터(JSON-LD)에 박힌 옛 주소를 대표 주소로.
+    if (origin() !== BAKED_ORIGIN) html = html.split(BAKED_ORIGIN + "/").join(origin() + "/");
     res.writeHead(200, headers);
     res.end(meta ? applyMeta(html, meta) : html);
   });
