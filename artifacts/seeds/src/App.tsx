@@ -35,14 +35,9 @@ const AdminCohorts = page(() => import("@/pages/admin/cohorts"));
 const AdminPrograms = page(() => import("@/pages/admin/programs"));
 const AdminSessions = page(() => import("@/pages/admin/sessions"));
 const AdminSessionAttendance = page(() => import("@/pages/admin/session-attendance"));
-const AdminAssignments = page(() => import("@/pages/admin/assignments"));
 const AdminAssignmentDetail = page(() => import("@/pages/admin/assignment-detail"));
-const AdminAnnouncements = page(() => import("@/pages/admin/announcements"));
-const AdminActivityRecords = page(() => import("@/pages/admin/activity-records"));
 const AdminProjects = page(() => import("@/pages/admin/projects"));
 const AdminProjectDetail = page(() => import("@/pages/admin/project-detail"));
-const AdminArtifacts = page(() => import("@/pages/admin/artifacts"));
-const AdminFeedback = page(() => import("@/pages/admin/feedback"));
 const AdminTags = page(() => import("@/pages/admin/tags"));
 const AdminStudentTimeline = page(() => import("@/pages/admin/student-timeline"));
 const AdminStudentReport = page(() => import("@/pages/admin/student-report"));
@@ -90,14 +85,13 @@ const AdminOpsDashboard = page(() => import("@/pages/admin/ops-dashboard"));
 const AdminAuditLogs = page(() => import("@/pages/admin/audit-logs"));
 const AdminCommunications = page(() => import("@/pages/admin/communications"));
 const AdminMailTemplates = page(() => import("@/pages/admin/mail-templates"));
+const AdminNotices = page(() => import("@/pages/admin/notices"));
+const AdminRecords = page(() => import("@/pages/admin/records"));
 const AdminStudies = page(() => import("@/pages/admin/studies"));
-const AdminTeamStatus = page(() => import("@/pages/admin/team-status"));
 const AdminDocuments = page(() => import("@/pages/admin/documents"));
 const AdminDocumentDetail = page(() => import("@/pages/admin/document-detail"));
 const AdminMedia = page(() => import("@/pages/admin/media"));
 const AdminInterviews = page(() => import("@/pages/admin/interviews"));
-const AdminAttendance = page(() => import("@/pages/admin/attendance"));
-const AdminReports = page(() => import("@/pages/admin/reports"));
 const AdminSessionDetail = page(() => import("@/pages/admin/session-detail"));
 const StudentProfilePage = page(() => import("@/pages/student/profile"));
 
@@ -208,14 +202,19 @@ function Router() {
       <Route path="/admin/sessions" component={AdminSessions} />
       <Route path="/admin/sessions/:id/attendance" component={AdminSessionAttendance} />
       <Route path="/admin/sessions/:id" component={AdminSessionDetail} />
-      <Route path="/admin/assignments" component={AdminAssignments} />
+      {/* 「기수」 6탭(설계 12): 합친 화면의 옛 주소는 새 자리로 넘긴다. 상세 주소는 그대로. */}
+      <Route path="/admin/assignments"><Redirect to="/admin/announcements" replace /></Route>
+      <Route path="/admin/team-status"><Redirect to="/admin/projects" replace /></Route>
+      <Route path="/admin/attendance"><Redirect to="/admin/sessions" replace /></Route>
+      <Route path="/admin/activity-records"><Redirect to="/admin/records?view=activity" replace /></Route>
+      <Route path="/admin/artifacts"><Redirect to="/admin/records?view=artifacts" replace /></Route>
+      <Route path="/admin/feedback"><Redirect to="/admin/records?view=feedback" replace /></Route>
+      <Route path="/admin/reports"><Redirect to="/admin/records?view=summary" replace /></Route>
+      <Route path="/admin/records" component={AdminRecords} />
       <Route path="/admin/assignments/:id" component={AdminAssignmentDetail} />
-      <Route path="/admin/announcements" component={AdminAnnouncements} />
-      <Route path="/admin/activity-records" component={AdminActivityRecords} />
+      <Route path="/admin/announcements" component={AdminNotices} />
       <Route path="/admin/projects" component={AdminProjects} />
       <Route path="/admin/projects/:id" component={AdminProjectDetail} />
-      <Route path="/admin/artifacts" component={AdminArtifacts} />
-      <Route path="/admin/feedback" component={AdminFeedback} />
       <Route path="/admin/tags" component={AdminTags} />
       <Route path="/admin/students/:id/timeline" component={AdminStudentTimeline} />
       <Route path="/admin/students/:id/report" component={AdminStudentReport} />
@@ -234,7 +233,6 @@ function Router() {
       <Route path="/admin/communications" component={AdminCommunications} />
       <Route path="/admin/mail-templates" component={AdminMailTemplates} />
       <Route path="/admin/studies" component={AdminStudies} />
-      <Route path="/admin/team-status" component={AdminTeamStatus} />
       <Route path="/admin/users"><Redirect to="/admin/people" replace /></Route>
       <Route path="/admin/roles"><Redirect to="/admin/people" replace /></Route>
       <Route path="/admin/documents" component={AdminDocuments} />
@@ -242,8 +240,6 @@ function Router() {
 
       <Route path="/admin/media" component={AdminMedia} />
       <Route path="/admin/interviews" component={AdminInterviews} />
-      <Route path="/admin/attendance" component={AdminAttendance} />
-      <Route path="/admin/reports" component={AdminReports} />
 
       {/* 옛 평가 주소 → 역할에 맞는 틀 안의 평가(2026-12-19). */}
       <Route path="/evaluator" component={EvaluatorRedirectList} />

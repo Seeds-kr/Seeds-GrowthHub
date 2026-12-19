@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2, BookOpen, Plus, ChevronDown, X } from "lucide-react";
+import { useCohortScope } from "@/lib/cohort-scope";
 import { api, type Cohort, type Student } from "@/lib/mvp3-api";
 import { toast } from "@/hooks/use-toast";
 
@@ -242,9 +243,11 @@ export default function AdminStudies() {
   const [form, setForm] = useState({ cohortId: "", title: "", topic: "" });
   const [expanded, setExpanded] = useState<number | null>(null);
 
+  const scope = useCohortScope();
   const { data, isLoading } = useQuery({
-    queryKey: ["admin-studies"],
-    queryFn: () => api<{ items: Study[]; total: number }>("/admin/studies"),
+    queryKey: ["admin-studies", scope.query],
+    queryFn: () => api<{ items: Study[]; total: number }>(`/admin/studies${scope.query ? `?${scope.query}` : ""}`),
+    enabled: scope.ready,
   });
   const { data: cohorts } = useQuery({
     queryKey: ["admin-cohorts"],
@@ -291,7 +294,7 @@ export default function AdminStudies() {
               자료·산출물은 산출물(Artifacts)의 공개범위를 따릅니다.
             </p>
           </div>
-          <Button onClick={() => setOpen(true)} className="gap-1">
+          <Button onClick={() => { setForm((f) => ({ ...f, cohortId: f.cohortId || (scope.cohortId ? String(scope.cohortId) : "") })); setOpen(true); }} className="gap-1">
             <Plus className="h-4 w-4" /> 스터디 추가
           </Button>
         </div>

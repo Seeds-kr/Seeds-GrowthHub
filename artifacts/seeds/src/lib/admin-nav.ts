@@ -99,6 +99,10 @@ export type NavItem = {
    * no read state (design/05 §5.3), so no notifications table is needed.
    */
   badgeKey?: "tasks" | "teamSupport" | "finance" | "evaluations" | "accountRequests";
+  /**
+   * 탭은 아니지만 이 탭에 붙는 주소(접두어). 합친 화면의 옛 주소·관리 화면이 묶음과 탭 줄을 잃지 않게(설계 12).
+   */
+  also?: string[];
 };
 
 /**
@@ -139,41 +143,32 @@ export const ADMIN_HUBS: NavHub[] = [
     label: "모집",
     icon: UserPlus,
     tabs: [
-      { href: "/admin/recruitments", label: "공고", icon: UserPlus, requiredOpsRole: "recruiting" },
+      // 자주 쓸 순서(설계 12): 지원서 · 내 평가 · 면접 · 공고(한 번 만들면 끝).
       { href: "/admin/applications", label: "지원서", icon: FileText, requiredOpsRole: "recruiting" },
-      // 평가자로 배정된 운영진이 갈 곳. 평가 목록은 멘토와 같이 쓰는 화면이라 권한을 걸지 않는다
-      // (`/evaluator/*` 에 requireOpsRole 을 붙이지 않는다 — 배정된 사람은 누구나 평가).
+      // 평가 목록은 멘토와 같이 쓰는 화면이라 권한을 걸지 않는다(`/evaluator/*` 에 requireOpsRole 을 붙이지 않는다 — 누구나 평가).
       { href: "/admin/evaluations", label: "내 평가", icon: ClipboardCheck, badgeKey: "evaluations" },
       { href: "/admin/interviews", label: "면접", icon: Mic, requiredOpsRole: "recruiting" },
+      { href: "/admin/recruitments", label: "공고", icon: UserPlus, requiredOpsRole: "recruiting" },
     ],
   },
   {
+    // 「기수 운영」 10탭 + 「성장 기록」 4탭 → 「기수」 6탭(설계 12, 2026-12-19 사용자 결정).
+    // 탭 줄 맨 앞에 기수 고르기가 있고 모든 탭이 그 기수를 따른다. 자주 쓸 순서, 첫 탭 = 팀.
     key: "cohort",
-    label: "기수 운영",
+    label: "기수",
     icon: Users,
     tabs: [
-      { href: "/admin/cohorts", label: "기수", icon: Users },
-      { href: "/admin/students", label: "학생", icon: GraduationCap },
-      { href: "/admin/projects", label: "팀 프로젝트", icon: FolderKanban },
-      { href: "/admin/team-status", label: "팀 상태", icon: LayoutGrid },
-      // 출석 입력은 모임 상세 안이고, 「출석 집계」 는 기수 단위 집계다(특정 모임에 속하지 않는 질문).
-      { href: "/admin/sessions", label: "모임", icon: CalendarDays },
-      { href: "/admin/attendance", label: "출석 집계", icon: ClipboardList },
-      { href: "/admin/assignments", label: "과제", icon: ClipboardList },
-      { href: "/admin/announcements", label: "공지", icon: Megaphone },
+      { href: "/admin/projects", label: "팀", icon: FolderKanban, also: ["/admin/team-status"] },
+      { href: "/admin/sessions", label: "모임·출석", icon: CalendarDays, also: ["/admin/attendance"] },
+      { href: "/admin/announcements", label: "공지·과제", icon: Megaphone, also: ["/admin/assignments"] },
+      { href: "/admin/students", label: "학생", icon: GraduationCap, also: ["/admin/cohorts", "/admin/programs"] },
       { href: "/admin/studies", label: "스터디", icon: BookOpen },
-      { href: "/admin/programs", label: "프로그램", icon: FolderKanban },
-    ],
-  },
-  {
-    key: "growth",
-    label: "성장 기록",
-    icon: Activity,
-    tabs: [
-      { href: "/admin/activity-records", label: "활동 기록", icon: Activity },
-      { href: "/admin/artifacts", label: "산출물", icon: Package },
-      { href: "/admin/feedback", label: "피드백", icon: MessageSquare },
-      { href: "/admin/reports", label: "리포트", icon: BarChart3 },
+      {
+        href: "/admin/records",
+        label: "기록",
+        icon: Activity,
+        also: ["/admin/activity-records", "/admin/artifacts", "/admin/feedback", "/admin/reports"],
+      },
     ],
   },
   {
@@ -181,10 +176,10 @@ export const ADMIN_HUBS: NavHub[] = [
     label: "운영진 업무",
     icon: Briefcase,
     tabs: [
-      // 운영진이 함께 하는 일 한 덩어리(모집 홍보·정기모임 …) — 할 일은 작업 보드에도 뜬다(설계 09).
-      { href: "/admin/ops-projects", label: "운영 프로젝트", icon: Briefcase },
+      // 자주 쓸 순서(설계 12). 운영 프로젝트 = 함께 하는 일 한 덩어리(모집 홍보 …), 할 일은 작업 보드에도 뜬다.
       { href: "/admin/tasks", label: "작업 보드", icon: CheckSquare, badgeKey: "tasks" },
       { href: "/admin/meetings", label: "회의록", icon: CalendarCheck },
+      { href: "/admin/ops-projects", label: "운영 프로젝트", icon: Briefcase },
       { href: "/admin/documents", label: "문서", icon: FileStack },
       // 연락처록 탭은 없앴다(2026-12-19 사용자 결정: 따로 볼 일이 없고, 필요하면 문서로 쓴다).
       // 현황표의 대상 명부(contacts)는 안에서만 쓴다.
@@ -210,12 +205,12 @@ export const ADMIN_HUBS: NavHub[] = [
     label: "설정 · 기록",
     icon: Settings,
     tabs: [
+      // 자주 쓸 순서(설계 12). 발송 이력 = 무엇을 보냈는지(메일·디스코드), 보내는 두 역할이 같이 본다.
+      { href: "/admin/communications", label: "발송 이력", icon: Send, requiredAnyOpsRole: ["recruiting", "community"] },
+      { href: "/admin/mail-templates", label: "메일 문구", icon: Mail },
       { href: "/admin/site-content", label: "사이트 문구", icon: FileEdit },
       { href: "/admin/media", label: "미디어 / 링크", icon: ImageIcon },
       { href: "/admin/tags", label: "태그", icon: Tags },
-      // 무엇을 보냈는지(메일·디스코드) — 보내는 두 역할이 같이 본다.
-      { href: "/admin/mail-templates", label: "메일 문구", icon: Mail },
-      { href: "/admin/communications", label: "발송 이력", icon: Send, requiredAnyOpsRole: ["recruiting", "community"] },
       { href: "/admin/audit-logs", label: "감사 로그", icon: ScrollText, requiredOpsRole: "system" },
     ],
   },
@@ -241,10 +236,12 @@ export function locateHub(
   path: string,
   isActive: (path: string, href: string) => boolean,
 ): { hub: NavHub; tab: NavItem } | null {
-  let best: { hub: NavHub; tab: NavItem } | null = null;
+  let best: { hub: NavHub; tab: NavItem; len: number } | null = null;
   for (const hub of hubs) {
     for (const tab of hub.tabs) {
-      if (isActive(path, tab.href) && (!best || tab.href.length > best.tab.href.length)) best = { hub, tab };
+      for (const href of [tab.href, ...(tab.also ?? [])]) {
+        if (isActive(path, href) && (!best || href.length > best.len)) best = { hub, tab, len: href.length };
+      }
     }
   }
   return best;

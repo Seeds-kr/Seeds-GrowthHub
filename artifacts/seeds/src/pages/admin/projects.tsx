@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
+import { useCohortScope } from "@/lib/cohort-scope";
+import { TeamStatusBoard } from "@/pages/admin/team-status";
 import {
   api, PROJECT_STATUSES, PROJECT_STATUS_LABEL,
   type Project, type ProjectStatus, type Cohort, type Program,
@@ -26,7 +28,12 @@ export default function AdminProjects() {
     status: "ideation" as ProjectStatus,
   });
 
-  const { data, isLoading } = useQuery({ queryKey: ["admin-projects"], queryFn: () => api<{ items: Project[] }>("/admin/projects") });
+  const scope = useCohortScope();
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-projects", scope.query],
+    queryFn: () => api<{ items: Project[] }>(`/admin/projects${scope.query ? `?${scope.query}` : ""}`),
+    enabled: scope.ready,
+  });
   const { data: cohorts } = useQuery({ queryKey: ["admin-cohorts"], queryFn: () => api<{ items: Cohort[] }>("/admin/cohorts") });
   const { data: programs } = useQuery({ queryKey: ["admin-programs"], queryFn: () => api<{ items: Program[] }>("/admin/programs") });
 
@@ -44,9 +51,12 @@ export default function AdminProjects() {
   return (
     <>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold">프로젝트</h1>
-        <Button onClick={() => { setForm({ cohortId: "", programId: "", title: "", description: "", status: "ideation" }); setOpen(true); }}>+ 새 프로젝트</Button>
+        <h1 className="text-3xl font-serif font-bold">팀</h1>
+        <Button onClick={() => { setForm({ cohortId: scope.cohortId ? String(scope.cohortId) : "", programId: "", title: "", description: "", status: "ideation" }); setOpen(true); }}>+ 새 팀</Button>
       </div>
+      {/* 멘토 상태체크 신호판을 위에 — 도움이 필요한 팀부터 눈에 들어오게(설계 12: 팀 상태 탭을 합침). */}
+      <div className="mb-8"><TeamStatusBoard embedded /></div>
+      <h2 className="mb-3 text-lg font-semibold">팀 프로젝트</h2>
       <div className="rounded-lg bg-card border border-border elev-1">
         <Table>
           <TableHeader><TableRow><TableHead>제목</TableHead><TableHead>기수</TableHead><TableHead>프로그램</TableHead><TableHead>상태</TableHead><TableHead>생성일</TableHead><TableHead></TableHead></TableRow></TableHeader>

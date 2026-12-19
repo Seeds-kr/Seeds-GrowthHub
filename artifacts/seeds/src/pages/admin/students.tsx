@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCohortScope } from "@/lib/cohort-scope";
 import { api, type Student, type Cohort } from "@/lib/mvp3-api";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Loader2, Search } from "lucide-react";
@@ -35,7 +36,9 @@ type ConvertResult = {
 export default function AdminStudents() {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const [cohortId, setCohortId] = useState<string>("all");
+  // 기수는 탭 줄의 기수 고르기를 따른다(설계 12).
+  const scope = useCohortScope();
+  const cohortId = scope.cohortId ? String(scope.cohortId) : "all";
   const [convertOpen, setConvertOpen] = useState(false);
   const [selectedAppId, setSelectedAppId] = useState<number | null>(null);
   const [activationResult, setActivationResult] = useState<ConvertResult | null>(null);
@@ -48,6 +51,7 @@ export default function AdminStudents() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin-students", q, cohortId],
     queryFn: () => api<{ items: Student[]; total: number }>(`/admin/students?${params.toString()}`),
+    enabled: scope.ready,
   });
   const { data: cohorts } = useQuery({
     queryKey: ["admin-cohorts"],
@@ -110,15 +114,6 @@ export default function AdminStudents() {
         <div className="flex-1 relative">
           <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
           <Input className="pl-9" placeholder="이름, 이메일, 학교 검색…" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <div className="w-full md:w-64">
-          <Select value={cohortId} onValueChange={setCohortId}>
-            <SelectTrigger className=""><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">전체 기수</SelectItem>
-              {cohorts?.items.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
         </div>
       </div>
       <div className="rounded-lg bg-card border border-border elev-1">

@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCohortScope } from "@/lib/cohort-scope";
 import { api, type Announcement, type Cohort, type Program } from "@/lib/mvp3-api";
 import { ANNOUNCEMENT_TARGET_LABEL, formatKoreanDate } from "@/lib/admin-labels";
 import { Loader2 } from "lucide-react";
@@ -15,6 +16,12 @@ import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
 
 export default function AdminAnnouncements() {
+  return <AnnouncementsSection />;
+}
+
+/** 「기수 → 공지·과제」 의 공지 부분(설계 12). 고른 기수에 보이는 공지(전체 대상 포함). */
+export function AnnouncementsSection({ embedded = false }: { embedded?: boolean }) {
+  const scope = useCohortScope();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Announcement | null>(null);
@@ -23,7 +30,11 @@ export default function AdminAnnouncements() {
     targetId: "", isPublished: false,
   });
 
-  const { data, isLoading } = useQuery({ queryKey: ["admin-announcements"], queryFn: () => api<{ items: Announcement[] }>("/admin/announcements") });
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-announcements", scope.query],
+    queryFn: () => api<{ items: Announcement[] }>(`/admin/announcements${scope.query ? `?${scope.query}` : ""}`),
+    enabled: scope.ready,
+  });
   const { data: cohorts } = useQuery({ queryKey: ["admin-cohorts"], queryFn: () => api<{ items: Cohort[] }>("/admin/cohorts") });
   const { data: programs } = useQuery({ queryKey: ["admin-programs"], queryFn: () => api<{ items: Program[] }>("/admin/programs") });
 
@@ -56,8 +67,8 @@ export default function AdminAnnouncements() {
 
   return (
     <>
-      <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold">공지사항</h1>
+      <div className={`${embedded ? "mb-3" : "mb-8"} flex items-center justify-between`}>
+        {embedded ? <h2 className="text-lg font-semibold">공지</h2> : <h1 className="text-3xl font-serif font-bold">공지사항</h1>}
         <Button onClick={openNew}>+ 새 공지</Button>
       </div>
       <div className="rounded-lg bg-card border border-border elev-1">

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
@@ -18,10 +18,21 @@ const CreateAnnouncement = z.object({
   isPublished: z.boolean().optional(),
 });
 
-router.get("/admin/announcements", requireAdmin, async (_req, res) => {
+router.get("/admin/announcements", requireAdmin, async (req, res) => {
+  // 「기수」 묶음의 기수 고르기(설계 12). 없으면 전체.
+  const cohortId = Number(req.query.cohortId);
+  const byCohort = Number.isInteger(cohortId) && cohortId > 0;
+  // 그 기수에 보이는 공지 = 전체 대상 + 그 기수 대상 + 그 기수 프로그램 대상.
   const rows = await db
     .select()
     .from(announcementsTable)
+    .where(
+      byCohort
+        ? sql`(${announcementsTable.targetType} = 'all'
+            or (${announcementsTable.targetType} = 'cohort' and ${announcementsTable.targetId} = ${cohortId})
+            or (${announcementsTable.targetType} = 'program' and ${announcementsTable.targetId} in (select id from programs where cohort_id = ${cohortId})))`
+        : undefined,
+    )
     .orderBy(desc(announcementsTable.createdAt));
   res.json({
     items: rows.map((r) => ({

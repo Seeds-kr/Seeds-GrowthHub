@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
@@ -47,6 +47,14 @@ router.get("/admin/artifacts", requireAdmin, async (req, res) => {
   const studyId = req.query.studyId ? Number(req.query.studyId) : undefined;
   if (studyId && Number.isFinite(studyId))
     filters.push(eq(mvp4ArtifactsTable.studyId, studyId));
+  // 「기수」 묶음의 기수 고르기(설계 12). 없으면 전체.
+  const cohortId = Number(req.query.cohortId);
+  const byCohort = Number.isInteger(cohortId) && cohortId > 0;
+  // 그 기수의 팀·학생·스터디에 달린 산출물.
+  if (byCohort)
+    filters.push(sql`(${mvp4ArtifactsTable.projectId} in (select id from projects where cohort_id = ${cohortId})
+      or ${mvp4ArtifactsTable.studentId} in (select student_id from student_cohorts where cohort_id = ${cohortId})
+      or ${mvp4ArtifactsTable.studyId} in (select id from studies where cohort_id = ${cohortId}))`);
   const rows = await db
     .select({
       a: mvp4ArtifactsTable,

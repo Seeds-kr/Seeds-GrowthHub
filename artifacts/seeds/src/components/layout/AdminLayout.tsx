@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { RoleSwitcher, effectiveRoles, pickRedirectFor } from "./RoleSwitcher";
 import { ADMIN_HUBS, visibleHubs, locateHub, type NavHub } from "@/lib/admin-nav";
+import { CohortSwitcher } from "@/lib/cohort-scope";
 import { motion, useReducedMotion } from "framer-motion";
 import { BrandMark } from "@/components/BrandMark";
 import { isActive } from "./nav-active";
@@ -91,7 +92,14 @@ function HubTabs({ currentPath, opsRoles, badges }: { currentPath: string; opsRo
   const here = locateHub(hubs, currentPath, isActive);
   if (!here || here.hub.tabs.length < 2) return null;
   return (
-    <div className="mb-6 -mx-1 overflow-x-auto border-b border-border" data-testid="admin-hub-tabs">
+    <div className="mb-6 flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-border">
+      {/* 「기수」 묶음은 어느 기수인지가 먼저다 — 탭 줄 맨 앞에 기수 고르기(설계 12). */}
+      {here.hub.key === "cohort" ? (
+        <div className="pb-1.5">
+          <CohortSwitcher />
+        </div>
+      ) : null}
+      <div className="-mx-1 min-w-0 flex-1 overflow-x-auto" data-testid="admin-hub-tabs">
       <div className="flex min-w-max gap-1 px-1" role="tablist" aria-label={here.hub.label}>
         {here.hub.tabs.map((t) => {
           const on = t.href === here.tab.href;
@@ -116,6 +124,7 @@ function HubTabs({ currentPath, opsRoles, badges }: { currentPath: string; opsRo
             </Link>
           );
         })}
+      </div>
       </div>
     </div>
   );

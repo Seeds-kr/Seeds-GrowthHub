@@ -1,3 +1,4 @@
+import { useCohortScope } from "@/lib/cohort-scope";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   api, ARTIFACT_TYPES, ARTIFACT_TYPE_LABEL,
@@ -20,14 +21,24 @@ import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
 
 export default function AdminArtifacts() {
+  return <ArtifactsSection />;
+}
+
+/** 「기수 → 기록」 의 산출물(설계 12). 고른 기수의 팀·학생·스터디에 달린 것. */
+export function ArtifactsSection({ embedded = false }: { embedded?: boolean }) {
   const qc = useQueryClient();
+  const scope = useCohortScope();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     studentId: "", projectId: "", title: "", description: "", url: "",
     artifactType: "link" as ArtifactType, visibility: "student_visible" as ArtifactVisibility,
   });
 
-  const { data, isLoading } = useQuery({ queryKey: ["admin-artifacts"], queryFn: () => api<{ items: Mvp4Artifact[] }>("/admin/artifacts") });
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-artifacts", scope.query],
+    queryFn: () => api<{ items: Mvp4Artifact[] }>(`/admin/artifacts${scope.query ? `?${scope.query}` : ""}`),
+    enabled: scope.ready,
+  });
   const { data: students } = useQuery({ queryKey: ["admin-students"], queryFn: () => api<{ items: Student[] }>("/admin/students") });
   const { data: projects } = useQuery({ queryKey: ["admin-projects"], queryFn: () => api<{ items: Project[] }>("/admin/projects") });
 
@@ -49,8 +60,8 @@ export default function AdminArtifacts() {
   return (
     <>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold">아티팩트</h1>
-        <Button onClick={() => { setForm({ studentId: "", projectId: "", title: "", description: "", url: "", artifactType: "link", visibility: "student_visible" }); setOpen(true); }}>+ 새 아티팩트</Button>
+        {embedded ? <h2 className="text-lg font-semibold">산출물</h2> : <h1 className="text-3xl font-serif font-bold">산출물</h1>}
+        <Button onClick={() => { setForm({ studentId: "", projectId: "", title: "", description: "", url: "", artifactType: "link", visibility: "student_visible" }); setOpen(true); }}>+ 새 산출물</Button>
       </div>
       <div className="rounded-lg bg-card border border-border elev-1">
         <Table>
