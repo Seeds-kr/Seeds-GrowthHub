@@ -9,12 +9,15 @@ import {
   cohortsTable,
   interviewsTable,
   evaluationAssignmentsTable,
+  evaluationsTable,
   isAccepting,
   REFERRAL_SOURCES,
   RECRUITMENT_KINDS,
   RECRUITMENT_STATUSES,
   type Recruitment,
+  type Rubric,
 } from "@workspace/db";
+import { rubricFor } from "../lib/rubric";
 import { requireOpsRole } from "../lib/auth";
 
 /**
@@ -83,8 +86,7 @@ router.get("/admin/recruitments", requireRecruiting, async (_req, res) => {
       accepting: isAccepting(r),
       cohortId: r.cohortId,
       cohortName: cohortName ?? null,
-      interviewLocationOrLink: r.interviewLocationOrLink,
-      interviewChangeCutoffHours: r.interviewChangeCutoffHours,
+      ...adminExtra(r),
       counts,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
@@ -148,6 +150,15 @@ router.get("/admin/recruitments/:id/funnel", requireRecruiting, async (req, res)
 });
 
 const DateTime = z.string().datetime({ offset: true }).nullable().optional();
+const DateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
+const Hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const RubricItemBody = z.object({
+  key: z.string().trim().min(1).max(40).regex(/^[A-Za-z][A-Za-z0-9_]*$/),
+  label: z.string().trim().min(1).max(40),
+  description: z.string().trim().max(300).optional(),
+  anchors: z.object({ "1": z.string().max(300).optional(), "3": z.string().max(300).optional(), "5": z.string().max(300).optional() }).optional(),
+});
+const RubricBody = z.object({ document: z.array(RubricItemBody).min(1).max(12), interview: z.array(RubricItemBody).min(1).max(12) });
 const Body = z
   .object({
     title: z.string().trim().min(1).max(200),
@@ -160,8 +171,79 @@ const Body = z
     // 면접(설계 10 §4): 기본 장소·링크와, 지원자가 고른 칸을 바꾸·취소할 수 있는 마감(칸 시작 몇 시간 전).
     interviewLocationOrLink: z.string().trim().max(500).nullable().optional(),
     interviewChangeCutoffHours: z.number().int().min(0).max(24 * 14).optional(),
+    // ── 일정·면접·평가(설계 11) ──
+    reviewEndsOn: DateOnly,
+    docResultOn: DateOnly,
+    finalResultOn: DateOnly,
+    interviewStartOn: DateOnly,
+    interviewEndOn: DateOnly,
+    interviewDayStart: Hm.optional(),
+    interviewDayEnd: Hm.optional(),
+    interviewSlotMin: z.number().int().min(5).max(120).optional(),
+    availabilityDeadline: DateTime,
+    minEvaluations: z.number().int().min(1).max(20).optional(),
+    minInterviewers: z.number().int().min(1).max(10).optional(),
+    rubric: RubricBody.nullable().optional(),
   })
   .strict();
+
+/** 평가가 이미 들어온 단계는 항목을 더하거나 뺄 수 없다(점수가 어긋난다) — 문구만 고친다. */
+async function rubricLockError(recId: number, next: Rubric | null | undefined, cur: Recruitment): Promise<string | null> {
+  if (next === undefined) return null;
+  const before = rubricFor(cur);
+  const after = rubricFor({ rubric: next });
+  for (const [stage, part] of [["document_review", "document"], ["interview", "interview"]] as const) {
+    const a = before[part].map((i) => i.key).sort().join(",");
+    const b = after[part].map((i) => i.key).sort().join(",");
+    if (a === b) continue;
+    const [{ n }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(evaluationsTable)
+      .innerJoin(applicationsTable, eq(evaluationsTable.applicationId, applicationsTable.id))
+      .where(sql`${applicationsTable.recruitmentId} = ${recId} and ${evaluationsTable.stage} = ${stage}`);
+    if (n > 0) return `${part === "document" ? "서류" : "면접"} 평가가 이미 ${n}건 들어와 항목을 더하거나 뺄 수 없습니다. 이름·설명·기준 문장만 고칠 수 있습니다.`;
+  }
+  return null;
+}
+
+/** 일정·면접·평가 칸을 DB 값으로(설계 11). 안 보낸 칸은 건드리지 않는다. */
+function scheduleSet(d: z.infer<typeof Body> | Partial<z.infer<typeof Body>>) {
+  return {
+    ...(d.reviewEndsOn !== undefined && { reviewEndsOn: d.reviewEndsOn }),
+    ...(d.docResultOn !== undefined && { docResultOn: d.docResultOn }),
+    ...(d.finalResultOn !== undefined && { finalResultOn: d.finalResultOn }),
+    ...(d.interviewStartOn !== undefined && { interviewStartOn: d.interviewStartOn }),
+    ...(d.interviewEndOn !== undefined && { interviewEndOn: d.interviewEndOn }),
+    ...(d.interviewDayStart !== undefined && { interviewDayStart: d.interviewDayStart }),
+    ...(d.interviewDayEnd !== undefined && { interviewDayEnd: d.interviewDayEnd }),
+    ...(d.interviewSlotMin !== undefined && { interviewSlotMin: d.interviewSlotMin }),
+    ...(d.availabilityDeadline !== undefined && { availabilityDeadline: d.availabilityDeadline ? new Date(d.availabilityDeadline) : null }),
+    ...(d.minEvaluations !== undefined && { minEvaluations: d.minEvaluations }),
+    ...(d.minInterviewers !== undefined && { minInterviewers: d.minInterviewers }),
+    ...(d.rubric !== undefined && { rubric: d.rubric }),
+  };
+}
+
+/** 관리 화면에 돌려줄 일정·면접·평가 칸. */
+function adminExtra(r: Recruitment) {
+  return {
+    interviewLocationOrLink: r.interviewLocationOrLink,
+    interviewChangeCutoffHours: r.interviewChangeCutoffHours,
+    reviewEndsOn: r.reviewEndsOn,
+    docResultOn: r.docResultOn,
+    finalResultOn: r.finalResultOn,
+    interviewStartOn: r.interviewStartOn,
+    interviewEndOn: r.interviewEndOn,
+    interviewDayStart: r.interviewDayStart,
+    interviewDayEnd: r.interviewDayEnd,
+    interviewSlotMin: r.interviewSlotMin,
+    availabilityDeadline: iso(r.availabilityDeadline),
+    minEvaluations: r.minEvaluations,
+    minInterviewers: r.minInterviewers,
+    rubric: rubricFor(r),
+    rubricCustom: !!r.rubric,
+  };
+}
 
 function checkWindow(opensAt?: string | null, closesAt?: string | null) {
   if (opensAt && closesAt && new Date(closesAt) <= new Date(opensAt)) {
@@ -198,10 +280,13 @@ router.post("/admin/recruitments", requireRecruiting, async (req, res) => {
       status: d.status ?? "draft",
       interviewLocationOrLink: d.interviewLocationOrLink || null,
       ...(d.interviewChangeCutoffHours !== undefined && { interviewChangeCutoffHours: d.interviewChangeCutoffHours }),
+      ...scheduleSet(d),
+      // 평가 기준을 안 보내면 가장 최근 공고의 기준을 이어받는다(설계 11 §0 — 지난 공고에서 복사).
+      ...(d.rubric === undefined && { rubric: (await db.select({ r: recruitmentsTable.rubric }).from(recruitmentsTable).orderBy(desc(recruitmentsTable.id)).limit(1))[0]?.r ?? null }),
       createdBy: req.sessionUser!.id,
     })
     .returning();
-  res.status(201).json({ ...publicShape(row), status: row.status, phase: phase(row), accepting: isAccepting(row), cohortId: row.cohortId });
+  res.status(201).json({ ...publicShape(row), status: row.status, phase: phase(row), accepting: isAccepting(row), cohortId: row.cohortId, ...adminExtra(row) });
 });
 
 router.patch("/admin/recruitments/:id", requireRecruiting, async (req, res) => {
@@ -220,6 +305,8 @@ router.patch("/admin/recruitments/:id", requireRecruiting, async (req, res) => {
   const bad = checkWindow(opensAt, closesAt);
   if (bad) { res.status(400).json({ error: bad }); return; }
   if (d.cohortId !== undefined && !(await cohortExists(d.cohortId))) { res.status(400).json({ error: "없는 기수입니다." }); return; }
+  const locked = await rubricLockError(id, d.rubric, cur);
+  if (locked) { res.status(409).json({ error: locked, code: "rubric_locked" }); return; }
   const [row] = await db
     .update(recruitmentsTable)
     .set({
@@ -232,11 +319,12 @@ router.patch("/admin/recruitments/:id", requireRecruiting, async (req, res) => {
       ...(d.status !== undefined && { status: d.status }),
       ...(d.interviewLocationOrLink !== undefined && { interviewLocationOrLink: d.interviewLocationOrLink || null }),
       ...(d.interviewChangeCutoffHours !== undefined && { interviewChangeCutoffHours: d.interviewChangeCutoffHours }),
+      ...scheduleSet(d),
       updatedAt: new Date(),
     })
     .where(eq(recruitmentsTable.id, id))
     .returning();
-  res.json({ ...publicShape(row), status: row.status, phase: phase(row), accepting: isAccepting(row), cohortId: row.cohortId });
+  res.json({ ...publicShape(row), status: row.status, phase: phase(row), accepting: isAccepting(row), cohortId: row.cohortId, ...adminExtra(row) });
 });
 
 // 지원서가 하나라도 있으면 지우지 않는다 — 지원서가 어느 모집에 낸 것인지 잃는다. 마감으로 대신한다.

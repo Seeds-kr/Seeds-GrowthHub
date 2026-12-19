@@ -483,37 +483,43 @@ console.log("\n── 운영진 ────────────────
     return `"${title}" 등록 + 목록에서 바로 게시`;
   });
 
-  await story("O10", "지원서에 평가자를 배정한다", async () => {
+  await story("O10", "배정 없이 누구나 평가할 지원서가 생기고, 상세에 평가 현황이 보인다", async () => {
     need();
-    await p.goto(BASE + "/admin/applications", { waitUntil: "networkidle" });
-    await p.waitForTimeout(900);
-    const link = p.locator('a[href^="/admin/applications/"]').first();
-    if (!(await link.count())) throw blocked("지원서가 없어 주행 불가");
-    await link.click();
-    await p.waitForTimeout(1200);
-
-    const evalSel = p.locator('[data-testid="select-evaluator"]');
-    if (!(await evalSel.count())) throw new Error("평가자 선택 컨트롤이 없음");
-    await evalSel.click();
-    await p.waitForTimeout(400);
-    const opts = p.getByRole("option");
-    const n = await opts.count();
-    if (!n) throw new Error("배정할 수 있는 평가자가 없음");
-    // 멘토 스토리에서 쓰는 계정을 고른다. 그래야 아래 E 축이 이어진다.
-    let target = 0;
-    for (let i = 0; i < n; i++) {
-      if ((await opts.nth(i).innerText()).includes(process.env.E2E_MENTOR_EMAIL ?? "@@")) { target = i; break; }
+    // 설계 11 §2. 평가자 배정은 없어졌다 — 심사 중인 지원서는 운영진·멘토 누구나 평가한다.
+    // 여기서 만든 지원서를 아래 평가위원(E) 축이 그대로 평가한다.
+    const call = async (ctx, path, init = {}) => {
+      const r = await ctx.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const stamp = Date.now();
+    const made = await call(p.request, "/admin/recruitments", { method: "POST", data: { title: `주행 평가 ${stamp}` } });
+    if (made.status !== 201) throw new Error(`공고 ${made.status}`);
+    const recId = made.j.id;
+    if (!(made.j.rubric?.document?.length >= 1) || !(made.j.rubric?.interview?.length >= 1)) throw new Error(`공고에 평가 기준이 없음 ${JSON.stringify(made.j.rubric)}`);
+    await call(p.request, `/admin/recruitments/${recId}`, { method: "PATCH", data: { status: "open" } });
+    const ctx = await pwRequest.newContext();
+    try {
+      const r = await call(ctx, "/applications", { method: "POST", data: {
+        name: `주행 평가 지원자 ${stamp}`, email: `story-ev-${stamp}@example.com`, phone: "010-0000-0000", school: "주행학교",
+        grade: "대학 2학년", birthYear: 2005, interestArea: "웹", motivation: "주행 동기 ".repeat(20), experience: "주행 경험 ".repeat(20),
+        problemAwareness: "주행 문제 ".repeat(20), expectation: "주행 기대 ".repeat(20), privacyConsent: true, recruitmentId: recId,
+        referralSource: "everytime", password: `Story-${stamp}!`,
+      } });
+      if (r.status !== 201) throw new Error(`지원 ${r.status} ${JSON.stringify(r.j)}`);
+      globalThis.__evalAppId = String(r.j.id);
+    } finally {
+      await ctx.dispose();
     }
-    const who = (await opts.nth(target).innerText()).trim();
-    await opts.nth(target).click();
-    await p.waitForTimeout(400);
-    await p.locator('[data-testid="button-assign"]').click();
-    await p.waitForTimeout(1600);
-    await p.reload({ waitUntil: "networkidle" });
+    await p.goto(BASE + `/admin/applications/${globalThis.__evalAppId}`, { waitUntil: "networkidle" });
     await p.waitForTimeout(1200);
-    const body = await p.locator("main").innerText();
-    if (!body.includes(who.split(" (")[0])) throw new Error(`새로고침 후 배정이 안 남음 (${who})`);
-    return `${who} 배정 확인`;
+    if (!(await p.locator('[data-testid="evaluation-summary"]').count())) throw new Error("지원서 상세에 평가 현황이 없음");
+    if (await p.locator('[data-testid="select-evaluator"], [data-testid="button-assign"]').count()) throw new Error("평가자 배정 칸이 아직 남아 있음");
+    // 운영진 평가 목록에도 배정 없이 뜬다
+    const mine = await call(p.request, "/evaluator/assignments");
+    if (!(mine.j?.items ?? []).some((x) => String(x.applicationId) === globalThis.__evalAppId))
+      throw new Error("새 지원서가 운영진 평가 목록에 안 뜸");
+    return `지원서 #${globalThis.__evalAppId} — 공고 평가 기준 이어받음 · 상세 평가 현황 · 배정 없이 평가 목록에 뜸`;
   });
 
   await story("O12", "모집 공고를 열고 마감한다", async () => {
@@ -764,11 +770,7 @@ console.log("\n── 운영진 ────────────────
       if (me1.status !== 200 || me1.j.application?.stage !== "submitted" || me1.j.canBook) throw new Error(`내 지원(접수) ${me1.status} ${JSON.stringify(me1.j)}`);
       if ((await call(a1.ctx, "/admin/applications")).status < 400) throw new Error("지원자가 운영진 지원서 목록을 열었다");
 
-      // 운영진 자신을 서류 평가자로 → 서류 검토 중 → 평가 제출 → 서류 검토 완료
-      const myId = (await call(admin, "/admin/me")).j.id;
-      const as = await call(admin, `/admin/applications/${a1.appId}/assignments`, { method: "POST", data: { evaluatorId: myId, stage: "document_review" } });
-      if (as.status !== 201) throw new Error(`평가자 배정 ${as.status}`);
-      if ((await stage(a1.appId)) !== "document_review") throw new Error(`배정 뒤 단계 ${await stage(a1.appId)}`);
+      // 배정 없이 운영진이 바로 서류 평가 → 최소 1건이라 곧장 서류 검토 완료(설계 11)
       const ev = await call(admin, `/evaluator/applications/${a1.appId}/evaluations`, { method: "POST", data: { stage: "document_review", overallScore: 4, recommendation: "accept" } });
       if (ev.status >= 300) throw new Error(`평가 제출 ${ev.status}`);
       if ((await stage(a1.appId)) !== "document_review_completed") throw new Error(`평가 뒤 단계 ${await stage(a1.appId)}`);
@@ -806,7 +808,7 @@ console.log("\n── 운영진 ────────────────
       const me2 = (await call(a2.ctx, "/applicant/me")).j;
       if (!me2.application?.purgeOn) throw new Error("불합격인데 삭제 예정일이 없음");
       await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { status: "closed" } });
-      return "지원=계정·중복 409 → 배정(서류 검토 중)·평가(완료) → 서류 합격 → 칸 2개·링크 숨김 → 선착순(찬 칸 409)·링크 보임 → 취소·자리 복구 → 불합격 삭제 예정일";
+      return "지원=계정·중복 409 → 배정 없이 평가 1건(완료) → 서류 합격 → 칸 2개·링크 숨김 → 선착순(찬 칸 409)·링크 보임 → 취소·자리 복구 → 불합격 삭제 예정일";
     } finally {
       for (const c of ctxs) await c.dispose();
     }
@@ -1000,6 +1002,114 @@ console.log("\n── 운영진 ────────────────
     return "없는 리소스 → 404";
   });
 
+  await story("O20", "면접관이 되는 시간을 칠하면 그 칸이 서류 합격자에게 열리고, 예약하면 면접관이 된다", async () => {
+    need();
+    // 설계 11 §3. 칸을 손으로 만들지 않는다 — 칠한 사람 수가 최소 인원 이상인 칸만 열린다.
+    const call = async (ctx, path, init = {}) => {
+      const r = await ctx.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const admin = p.request;
+    const stamp = Date.now();
+    const day = new Date(Date.now() + 2 * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+    const at = (hm) => new Date(`${day}T${hm}:00+09:00`).toISOString();
+    const link = "https://meet.example.com/seeds-grid";
+    const made = await call(admin, "/admin/recruitments", { method: "POST", data: {
+      title: `주행 면접 표 ${stamp}`, interviewStartOn: day, interviewEndOn: day, interviewDayStart: "10:00", interviewDayEnd: "11:00",
+      interviewSlotMin: 20, minInterviewers: 1, interviewLocationOrLink: link, interviewChangeCutoffHours: 1,
+    } });
+    if (made.status !== 201) throw new Error(`공고 ${made.status} ${JSON.stringify(made.j)}`);
+    const recId = made.j.id;
+    await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { status: "open" } });
+    const ctx = await pwRequest.newContext();
+    try {
+      const ap = await call(ctx, "/applications", { method: "POST", data: {
+        name: `주행 표 지원자 ${stamp}`, email: `story-grid-${stamp}@example.com`, phone: "010-0000-0000", school: "주행학교",
+        grade: "대학 2학년", birthYear: 2005, interestArea: "웹", motivation: "주행", experience: "주행", problemAwareness: "주행",
+        expectation: "주행", privacyConsent: true, recruitmentId: recId, referralSource: "everytime", password: `Story-${stamp}!`,
+      } });
+      if (ap.status !== 201) throw new Error(`지원 ${ap.status}`);
+      const appId = ap.j.id;
+      await call(admin, `/evaluator/applications/${appId}/evaluations`, { method: "POST", data: { stage: "document_review", overallScore: 4, recommendation: "accept" } });
+      const pass = await call(admin, `/admin/applications/${appId}/document-decision`, { method: "POST", data: { pass: true } });
+      if (pass.status !== 200) throw new Error(`서류 합격 ${pass.status}`);
+
+      const g0 = await call(admin, `/interview-grid/${recId}`);
+      if (g0.status !== 200 || g0.j.times?.length !== 3 || g0.j.days?.[0] !== day) throw new Error(`표 모양(10:00~11:00, 20분 → 3칸) ${JSON.stringify({ days: g0.j?.days, times: g0.j?.times })}`);
+      const none = await call(ctx, "/applicant/interview-slots");
+      if ((none.j?.items ?? []).length !== 0) throw new Error(`아무도 안 칠했는데 열린 칸 ${none.j.items.length}개`);
+
+      const put = await call(admin, `/interview-grid/${recId}/mine`, { method: "PUT", data: { cells: [at("10:00"), at("10:20")] } });
+      if (put.status !== 200) throw new Error(`칠하기 저장 ${put.status} ${JSON.stringify(put.j)}`);
+      const g1 = (await call(admin, `/interview-grid/${recId}`)).j;
+      if (g1.cells[at("10:00")]?.count !== 1 || !g1.cells[at("10:00")]?.mine || g1.cells[at("10:40")]?.count) throw new Error(`칠한 칸 집계 ${JSON.stringify(g1.cells)}`);
+      const open = (await call(ctx, "/applicant/interview-slots")).j.items;
+      if (open.length !== 2 || open.some((x) => x.id !== null)) throw new Error(`지원자에게 열린 칸 ${JSON.stringify(open)}`);
+      if (JSON.stringify(open).includes(link)) throw new Error("고르기 전에 링크가 보인다");
+      const off = await call(ctx, "/applicant/interview-cells/book", { method: "POST", data: { startsAt: at("10:40") } });
+      if (off.status < 400) throw new Error("아무도 안 칠한 칸이 예약됐다");
+
+      const book = await call(ctx, "/applicant/interview-cells/book", { method: "POST", data: { startsAt: at("10:00") } });
+      if (book.status !== 200) throw new Error(`칸 예약 ${book.status} ${JSON.stringify(book.j)}`);
+      const me = (await call(ctx, "/applicant/me")).j;
+      if (me.interview?.locationOrLink !== link) throw new Error(`예약 뒤 링크 ${JSON.stringify(me.interview)}`);
+      const myId = (await call(admin, "/admin/me")).j.id;
+      const ivs = (await call(admin, `/interview-grid/applications/${appId}/interviewers`)).j.items ?? [];
+      if (!ivs.some((x) => x.userId === myId)) throw new Error(`칠한 사람이 면접관으로 안 들어감 ${JSON.stringify(ivs)}`);
+      const lastOut = await call(admin, `/interview-grid/applications/${appId}/join`, { method: "DELETE" });
+      if (lastOut.status !== 409) throw new Error(`마지막 면접관이 빠졌다 (${lastOut.status})`);
+      const g2 = (await call(admin, `/interview-grid/${recId}`)).j;
+      if (!g2.cells[at("10:00")]?.booked?.length) throw new Error("표에 예약이 안 보임");
+      const ev = await call(admin, "/evaluator/assignments");
+      if (!(ev.j?.myInterviews ?? []).some((x) => x.applicationId === appId)) throw new Error("내가 들어갈 면접에 안 뜸");
+
+      // 화면: 면접 탭에 표가 있다
+      await p.goto(BASE + "/admin/interviews", { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      if (!(await p.locator('[data-testid="interview-grid"]').count())) throw new Error("면접 탭에 시간 표가 없음");
+
+      if ((await call(ctx, "/applicant/interview", { method: "DELETE" })).status !== 200) throw new Error("취소 실패");
+      const ivs2 = (await call(admin, `/interview-grid/applications/${appId}/interviewers`)).j.items ?? [];
+      if (ivs2.some((x) => x.source === "auto")) throw new Error("취소했는데 자동 면접관이 남음");
+      await call(admin, `/admin/recruitments/${recId}`, { method: "PATCH", data: { status: "closed" } });
+      return "3칸 표 → 안 칠하면 0칸 → 2칸 칠함 → 지원자에게 2칸(링크 숨김)·안 칠한 칸 거절 → 예약·링크 → 칠한 사람 = 면접관(마지막은 못 빠짐) → 표·내 면접에 보임 → 취소하면 면접관 비움";
+    } finally {
+      await ctx.dispose();
+    }
+  });
+
+  await story("O21", "메일 문구를 고치고 미리 보고 기본으로 되돌린다", async () => {
+    need();
+    const call = async (path, init = {}) => {
+      const r = await p.request.fetch(BASE + "/api" + path, { timeout: 15000, ...init });
+      let j = null; try { j = await r.json(); } catch {}
+      return { status: r.status(), j };
+    };
+    const list = await call("/admin/mail-templates");
+    if (list.status !== 200 || (list.j.items ?? []).length < 8) throw new Error(`문구 목록 ${list.status} ${list.j?.items?.length}`);
+    const key = "document_pass";
+    const before = list.j.items.find((x) => x.key === key);
+    if (!before) throw new Error("서류 합격 문구가 없음");
+    const mark = `주행 ${Date.now()}`;
+    const put = await call(`/admin/mail-templates/${key}`, { method: "PUT", data: { subject: `${mark} {{이름}}님`, body: before.body } });
+    if (put.status !== 200) throw new Error(`저장 ${put.status}`);
+    const after = (await call("/admin/mail-templates")).j.items.find((x) => x.key === key);
+    if (!after.custom || !after.subject.startsWith(mark)) throw new Error("고친 문구가 안 남음");
+    await p.goto(BASE + "/admin/mail-templates", { waitUntil: "networkidle" });
+    await p.waitForTimeout(1000);
+    await p.locator(`[data-testid="mail-template-${key}"]`).click();
+    await p.waitForTimeout(500);
+    const prev = await p.locator('[data-testid="mail-template-preview"]').innerText();
+    if (!prev.includes(mark) || prev.includes("{{이름}}")) throw new Error(`미리 보기가 예시 값으로 안 채워짐: ${prev.slice(0, 80)}`);
+    const del = await call(`/admin/mail-templates/${key}`, { method: "DELETE" });
+    if (del.status !== 200) throw new Error(`되돌리기 ${del.status}`);
+    const back = (await call("/admin/mail-templates")).j.items.find((x) => x.key === key);
+    if (back.custom || back.subject !== before.defaultSubject) throw new Error("기본 문구로 안 돌아감");
+    if ((await call("/admin/mail-templates/nope", { method: "DELETE" })).status !== 404) throw new Error("없는 문구가 404 가 아님");
+    return `문구 ${list.j.items.length}개 · 저장 → 미리 보기(예시 값) → 기본으로`;
+  });
+
   await c.close();
 }
 
@@ -1086,8 +1196,8 @@ console.log("\n── 멘토 ─────────────────
 
 // ══════════════════════════════════════════════════════════════════════════
 // 평가위원은 별도 계정 종류가 아니다. 서버가 requireAdminOrMentor 로 받고,
-// "평가위원인가" 는 evaluation_assignments 에 자기 배정이 있느냐로 정해진다.
-// 그래서 멘토 계정으로 들어가되, 앞의 O10 이 배정을 만들어 둔 뒤에 주행한다.
+// 배정은 없어졌다(설계 11) — 멘토도 심사 중인 지원서를 누구나 평가한다.
+// 앞의 O10 이 만든 지원서(globalThis.__evalAppId)를 멘토 계정으로 평가한다.
 console.log("\n── 평가위원 ──────────────────────────────────────────────────");
 {
   const email = process.env.E2E_MENTOR_EMAIL, pw = process.env.E2E_MENTOR_PASSWORD;
@@ -1098,18 +1208,23 @@ console.log("\n── 평가위원 ───────────────
   const need = () => { if (!ok) throw blocked("평가위원으로 쓸 계정 미설정 또는 로그인 실패"); };
   let appId = null;
 
-  await story("E1", "배정받은 지원서 목록을 확인한다", async () => {
+  await story("E1", "심사 중인 지원서 목록을 확인한다(배정 없이)", async () => {
     need();
     await p.goto(BASE + "/evaluator", { waitUntil: "networkidle" });
     await p.waitForTimeout(1100);
     const rows = p.locator('[data-testid^="row-assignment-"]');
     const n = await rows.count();
     await shot(p, "E1-dashboard");
-    if (n === 0) throw new Error("배정받은 지원서가 하나도 없음");
-    const open = p.locator('[data-testid^="button-open-"]').first();
-    const href = await open.locator("xpath=ancestor::a").getAttribute("href").catch(() => null);
-    appId = href ? href.split("/").pop() : null;
-    return `배정 ${n}건`;
+    if (n === 0) throw new Error("평가할 지원서가 하나도 없음");
+    const want = globalThis.__evalAppId;
+    if (want && !(await p.locator(`a[href$="/applications/${want}"]`).count())) throw new Error(`O10 에서 만든 지원서 #${want} 가 멘토 목록에 없음`);
+    if (want) appId = want;
+    else {
+      const open = p.locator('[data-testid^="button-open-"]').first();
+      const href = await open.locator("xpath=ancestor::a").getAttribute("href").catch(() => null);
+      appId = href ? href.split("/").pop() : null;
+    }
+    return `목록 ${n}건 · 대상 #${appId}`;
   });
 
   await story("E2", "지원서를 열어 내용을 읽는다", async () => {
@@ -1131,12 +1246,16 @@ console.log("\n── 평가위원 ───────────────
     if (!(await comment.count())) throw new Error("평가 의견 입력칸이 없음");
     const msg = `주행 평가 의견 ${Date.now()}`;
     await comment.fill(msg);
-    // 점수는 1~5 버튼(2026-12-19~). 새 평가는 빈 칸에서 시작하고 종합 점수는 꼭 골라야 한다.
-    for (const id of ["input-motivation", "input-problem", "input-initiative", "input-collab", "input-fit", "input-overall"]) {
-      const btn = p.locator(`[data-testid="${id}-4"]`);
-      if (!(await btn.count())) throw new Error(`점수 버튼이 없음: ${id}`);
-      if ((await btn.getAttribute("aria-checked")) !== "true") await btn.click();
-    }
+    // 점수는 1~5 버튼. 항목은 공고의 평가 기준에서 온다(설계 11) — 고정 이름이 아니다.
+    const other = p.locator('[data-testid="other-evaluations"]');
+    if (!(await other.count()) || !(await other.innerText()).includes("내 평가를 저장하면")) throw new Error("저장 전에 다른 사람 평가가 가려져 있지 않음");
+    const items = p.locator('[data-testid^="input-score-"][data-testid$="-4"]');
+    const ni = await items.count();
+    if (ni === 0) throw new Error("평가 기준 항목 점수 버튼이 없음");
+    for (let i = 0; i < ni; i++) if ((await items.nth(i).getAttribute("aria-checked")) !== "true") await items.nth(i).click();
+    const overall = p.locator('[data-testid="input-overall-4"]');
+    if (!(await overall.count())) throw new Error("종합 점수 버튼이 없음");
+    if ((await overall.getAttribute("aria-checked")) !== "true") await overall.click();
     for (const id of ["select-stage", "select-recommendation"]) {
       const trig = p.locator(`[data-testid="${id}"]`);
       if (!(await trig.count())) continue;
@@ -1150,16 +1269,18 @@ console.log("\n── 평가위원 ───────────────
     await p.waitForTimeout(1800);
     await p.reload({ waitUntil: "networkidle" });
     await p.waitForTimeout(1300);
-    if ((await p.locator(`text=${msg}`).count()) === 0) throw new Error("새로고침 후 평가가 안 남음");
-    return "평가 저장 확인";
+    const kept = (await p.locator('[data-testid="input-comment"]').inputValue().catch(() => "")) === msg || (await p.locator(`text=${msg}`).count()) > 0;
+    if (!kept) throw new Error("새로고침 후 평가가 안 남음");
+    if ((await p.locator('[data-testid="other-evaluations"]').innerText()).includes("내 평가를 저장하면")) throw new Error("내 평가 뒤에도 다른 사람 평가가 가려져 있음");
+    return `평가 기준 ${ni}항목 · 저장 확인 · 저장 뒤 다른 사람 평가 열림`;
   });
 
-  await story("E4", "배정받지 않은 지원서에 접근한다", async () => {
+  await story("E4", "심사 대상이 아닌 지원서에 접근한다", async () => {
     need();
     const r = await expect404(p, "/evaluator/applications/99999");
     if (r.is403) throw new Error(`403 이 노출됨: ${r.body}`);
     if (!r.is404) throw new Error(`차단되지 않음. 본문="${r.body}"`);
-    return "배정 밖 지원서 → 404";
+    return "없는/심사 밖 지원서 → 404";
   });
 
   await c.close();

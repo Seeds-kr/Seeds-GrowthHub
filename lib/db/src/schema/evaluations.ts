@@ -5,6 +5,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { applicationsTable } from "./applications";
 import { usersTable } from "./users";
@@ -40,6 +41,8 @@ export const evaluationsTable = pgTable(
     overallScore: integer("overall_score").notNull(),
     recommendation: text("recommendation").notNull().$type<Recommendation>(),
     comment: text("comment"),
+    // 항목별 점수 {key: 1~5} — 항목은 공고의 평가 기준(설계 11). 옛 다섯 칸은 0013 에서 여기로 옮겼다.
+    scores: jsonb("scores").$type<Record<string, number>>().notNull().default({}),
     submittedAt: timestamp("submitted_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

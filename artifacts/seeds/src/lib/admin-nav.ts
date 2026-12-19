@@ -31,6 +31,7 @@ import {
   ScrollText,
   Settings,
   Send,
+  Mail,
   ClipboardCheck,
   type LucideIcon,
 } from "lucide-react";
@@ -213,6 +214,7 @@ export const ADMIN_HUBS: NavHub[] = [
       { href: "/admin/media", label: "미디어 / 링크", icon: ImageIcon },
       { href: "/admin/tags", label: "태그", icon: Tags },
       // 무엇을 보냈는지(메일·디스코드) — 보내는 두 역할이 같이 본다.
+      { href: "/admin/mail-templates", label: "메일 문구", icon: Mail },
       { href: "/admin/communications", label: "발송 이력", icon: Send, requiredAnyOpsRole: ["recruiting", "community"] },
       { href: "/admin/audit-logs", label: "감사 로그", icon: ScrollText, requiredOpsRole: "system" },
     ],

@@ -48,6 +48,8 @@ import adminCommunicationsRouter from "./admin-communications";
 import applicantRouter from "./applicant";
 import interviewSlotsRouter from "./interview-slots";
 import accountRequestsRouter from "./account-requests";
+import interviewGridRouter from "./interview-grid";
+import mailTemplatesRouter from "./mail-templates";
 
 const router: IRouter = Router();
 
@@ -56,6 +58,8 @@ router.use(applicationsRouter);
 router.use(applicantRouter);
 router.use(interviewSlotsRouter);
 router.use(accountRequestsRouter);
+router.use(interviewGridRouter);
+router.use(mailTemplatesRouter);
 router.use(adminRouter);
 router.use(adminDashboardRouter);
 router.use(adminUsersRouter);

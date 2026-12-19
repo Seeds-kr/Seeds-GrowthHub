@@ -11,6 +11,18 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  EMPTY_SETTINGS,
+  InterviewFields,
+  RubricEditor,
+  ScheduleFields,
+  settingsBody,
+  settingsFrom,
+  type RecruitSettings,
+  type Rubric,
+  type SettingsSource,
+} from "@/components/recruit/RecruitmentSettings";
 import { toast } from "@/hooks/use-toast";
 import { EmptyState } from "@/components/EmptyState";
 import { REFERRAL_LABEL } from "@/lib/referral";
@@ -33,7 +45,7 @@ type Recruitment = {
   cohortId: number | null;
   cohortName: string | null;
   counts: { total: number; pending: number; accepted: number; converted: number };
-};
+} & SettingsSource;
 
 const PHASE_LABEL: Record<Phase, string> = {
   draft: "준비 중",
@@ -70,13 +82,41 @@ function periodLabel(r: Pick<Recruitment, "opensAt" | "closesAt">) {
   return "기간 없음(열어 둔 동안)";
 }
 
-const EMPTY = { title: "", kind: "regular" as Recruitment["kind"], cohortId: "none", descriptionMd: "", opensAt: "", closesAt: "" };
+/** 일정에서 아직 안 지난 가장 가까운 날(설계 11 — 공고 카드의 "다음에 할 일"). */
+function nextMilestone(r: Recruitment): string | null {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  const list: [string, string | null | undefined][] = [
+    ["모집 마감", r.closesAt ? day(r.closesAt) : null],
+    ["서류 평가 마감", r.reviewEndsOn],
+    ["면접관 시간 칠하기 마감", r.availabilityDeadline ? day(r.availabilityDeadline) : null],
+    ["서류 발표", r.docResultOn],
+    ["면접 시작", r.interviewStartOn],
+    ["최종 발표", r.finalResultOn],
+  ];
+  const next = list.filter(([, d]) => d && d >= today).sort((a, b) => a[1]!.localeCompare(b[1]!))[0];
+  if (!next) return null;
+  const dd = Math.round((Date.parse(`${next[1]}T00:00:00+09:00`) - Date.parse(`${today}T00:00:00+09:00`)) / 86_400_000);
+  const label = new Date(`${next[1]}T00:00:00+09:00`).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short" });
+  return `다음: ${next[0]} ${label} · ${dd === 0 ? "오늘" : `D-${dd}`}`;
+}
+
+const EMPTY = {
+  title: "",
+  kind: "regular" as Recruitment["kind"],
+  cohortId: "none",
+  descriptionMd: "",
+  opensAt: "",
+  closesAt: "",
+  settings: EMPTY_SETTINGS as RecruitSettings,
+};
 
 export default function AdminRecruitments() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Recruitment | null>(null);
   const [form, setForm] = useState(EMPTY);
+  const [tab, setTab] = useState("basic");
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-recruitments"],
@@ -101,6 +141,7 @@ export default function AdminRecruitments() {
         descriptionMd: form.descriptionMd || null,
         opensAt: fromLocalInput(form.opensAt),
         closesAt: fromLocalInput(form.closesAt),
+        ...settingsBody(form.settings),
       };
       return editing
         ? api(`/admin/recruitments/${editing.id}`, { method: "PATCH", body })
@@ -121,7 +162,10 @@ export default function AdminRecruitments() {
     onError,
   });
 
-  const openNew = () => { setEditing(null); setForm(EMPTY); setOpen(true); };
+  const openNew = () => { setEditing(null); setForm(EMPTY); setTab("basic"); setOpen(true); };
+  const setSettings = (patch: Partial<RecruitSettings>) => setForm((f) => ({ ...f, settings: { ...f.settings, ...patch } }));
+  // 새 공고에 기준을 안 고치면 서버가 가장 최근 공고 기준을 이어받는다 — 화면도 그걸 보여 준다.
+  const fallbackRubric = (editing?.rubric ?? data?.items[0]?.rubric) as Rubric | undefined;
   const openEdit = (r: Recruitment) => {
     setEditing(r);
     setForm({
@@ -131,7 +175,9 @@ export default function AdminRecruitments() {
       descriptionMd: r.descriptionMd ?? "",
       opensAt: toLocalInput(r.opensAt),
       closesAt: toLocalInput(r.closesAt),
+      settings: settingsFrom(r),
     });
+    setTab("basic");
     setOpen(true);
   };
 
@@ -174,6 +220,11 @@ export default function AdminRecruitments() {
                         {" · "}
                         {r.cohortName ? `합격자 → ${r.cohortName}` : "대상 기수 없음"}
                       </p>
+                      {nextMilestone(r) ? (
+                        <p className="text-sm font-medium text-primary" data-testid={`recruitment-${r.id}-next`}>{nextMilestone(r)}</p>
+                      ) : r.status !== "closed" && !r.interviewStartOn ? (
+                        <p className="text-xs text-muted-foreground">일정이 비어 있습니다 — 「수정 → 일정·면접」에서 정하면 다음 할 일이 여기 뜹니다.</p>
+                      ) : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {r.status !== "open" ? (
@@ -251,8 +302,31 @@ export default function AdminRecruitments() {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader><DialogTitle>{editing ? "모집 수정" : "새 모집"}</DialogTitle></DialogHeader>
+          {/* 공고 하나에 모집의 전부(일정·면접·평가 기준)를 정한다 — 설계 11. */}
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList className="grid w-full grid-cols-4">
+              <TabsTrigger value="basic">기본</TabsTrigger>
+              <TabsTrigger value="schedule">일정</TabsTrigger>
+              <TabsTrigger value="interview">면접</TabsTrigger>
+              <TabsTrigger value="rubric">평가 기준</TabsTrigger>
+            </TabsList>
+            <TabsContent value="schedule" className="pt-3"><ScheduleFields s={form.settings} set={setSettings} /></TabsContent>
+            <TabsContent value="interview" className="pt-3"><InterviewFields s={form.settings} set={setSettings} /></TabsContent>
+            <TabsContent value="rubric" className="pt-3">
+              {fallbackRubric || form.settings.rubric ? (
+                <RubricEditor
+                  s={form.settings}
+                  set={setSettings}
+                  fallback={(form.settings.rubric ?? fallbackRubric)!}
+                  others={(data?.items ?? []).filter((x) => x.id !== editing?.id && x.rubric).map((x) => ({ id: x.id, title: x.title, rubric: x.rubric as Rubric }))}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">저장하면 기본 평가 기준으로 만들어집니다. 저장 뒤 「수정」에서 고칠 수 있습니다.</p>
+              )}
+            </TabsContent>
+            <TabsContent value="basic" className="pt-3">
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="rec-title">제목</Label>
@@ -296,6 +370,8 @@ export default function AdminRecruitments() {
             </div>
             {!editing ? <p className="text-xs text-muted-foreground">저장하면 "준비 중" 으로 만들어집니다. 목록에서 "모집 열기" 를 눌러야 지원을 받습니다.</p> : null}
           </div>
+            </TabsContent>
+          </Tabs>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>취소</Button>
             <Button disabled={!form.title.trim() || save.isPending} onClick={() => save.mutate()}>저장</Button>

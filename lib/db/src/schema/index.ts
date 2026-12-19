@@ -5,6 +5,7 @@ export * from "./evaluations";
 export * from "./interviews";
 export * from "./interview-slots";
 export * from "./account-requests";
+export * from "./interview-grid";
 // decision-logs re-exports FINAL_DECISIONS — already exported by applications.ts.
 export {
   decisionLogsTable,

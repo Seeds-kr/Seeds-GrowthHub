@@ -22,11 +22,14 @@ import {
   type InterviewStatus,
   decisionLogsTable,
   accountRequestsTable,
+  recruitmentsTable,
+  interviewInterviewersTable,
   usersTable,
   getEffectiveRoles,
   getOpsRoles,
 } from "@workspace/db";
 import { audit } from "../lib/audit";
+import { rubricFor } from "../lib/rubric";
 import {
   authenticateUser,
   clearSessionCookie,
@@ -441,6 +444,7 @@ async function loadApplicationDetail(id: number) {
       initiativeScore: evaluationsTable.initiativeScore,
       collaborationScore: evaluationsTable.collaborationScore,
       fitScore: evaluationsTable.fitScore,
+      scores: evaluationsTable.scores,
       overallScore: evaluationsTable.overallScore,
       recommendation: evaluationsTable.recommendation,
       comment: evaluationsTable.comment,
@@ -480,10 +484,23 @@ async function loadApplicationDetail(id: number) {
       ? docEvals.reduce((s, e) => s + e.overallScore, 0) / docEvals.length
       : null;
 
+  // 공고의 평가 기준(설계 11) — 항목 이름으로 점수를 보이게. 면접관도 함께.
+  const [rec] = app.recruitmentId
+    ? await db.select().from(recruitmentsTable).where(eq(recruitmentsTable.id, app.recruitmentId)).limit(1)
+    : [];
+  const interviewers = await db
+    .select({ userId: interviewInterviewersTable.userId, name: usersTable.name, source: interviewInterviewersTable.source })
+    .from(interviewInterviewersTable)
+    .innerJoin(usersTable, eq(interviewInterviewersTable.userId, usersTable.id))
+    .where(eq(interviewInterviewersTable.applicationId, id));
+
   return {
     ...app,
     submittedAt: app.submittedAt.toISOString(),
     updatedAt: app.updatedAt.toISOString(),
+    rubric: rubricFor(rec ?? null),
+    minEvaluations: rec?.minEvaluations ?? 1,
+    interviewers,
     assignments: assignments.map((a) => ({
       ...a,
       assignedAt: a.assignedAt.toISOString(),

@@ -18,6 +18,7 @@ const MENTOR_NAV = [
   { href: "/mentor", label: "홈" },
   { href: "/mentor/teams", label: "담당 팀" },
   { href: "/mentor/feedback", label: "내 피드백" },
+  { href: "/mentor/interview-times", label: "면접 시간" },
   { href: "/mentor/profile", label: "내 프로필" },
 ];
 // `/people` 과 `/evaluator` 를 뺐다. 둘 다 멘토 셸 밖이라 누르면 헤더가 통째로
