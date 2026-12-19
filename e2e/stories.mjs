@@ -273,6 +273,13 @@ console.log("\n── 운영진 ────────────────
     // 2026-08-11: `select-lifecycle` → `select-lifecycle`. 그 드롭다운이
     // 단계와 결과를 섞은 레거시 컬럼을 쓰고 있어서 심사 단계 전용으로 바꿨다
     // (이슈 #4). 합격·불합격은 이제 이 콤보박스에 없고 최종 결정이 맡는다.
+    // 2026-12-19(설계 10): 단계는 평가 배정·제출·서류 결과로 저절로 바뀌고, 이 드롭다운은 예외용으로
+    // 「단계 직접 바꾸기」 안에 접혀 있다. 지금 단계 표시가 보이는지 보고, 펼쳐서 예외 경로를 주행한다.
+    if (!(await p.getByTestId("current-stage").count())) throw new Error("지금 단계 표시가 없음");
+    const fold = p.locator("summary", { hasText: "단계 직접 바꾸기" });
+    if (!(await fold.count())) throw new Error("'단계 직접 바꾸기' 접기가 없음");
+    await fold.click();
+    await p.waitForTimeout(300);
     const trig = p.locator('[data-testid="select-lifecycle"]');
     if (!(await trig.count())) throw new Error("심사 단계 콤보박스(select-lifecycle)를 못 찾음");
     const before = (await trig.innerText()).trim();
