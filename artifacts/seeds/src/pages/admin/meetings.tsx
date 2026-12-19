@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { OpsProjectSelect, readNewFromProject } from "@/components/ops/OpsProjectSelect";
+import { CategorySelect, ParticipantsPicker } from "@/components/meetings/MeetingPickers";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/mvp3-api";
@@ -66,6 +67,11 @@ function blankForm() {
     meetingType: "general" as (typeof MEETING_TYPES)[number],
     meetingDate: toLocalInput(now.toISOString()),
     participantsText: "",
+    // 2026-12-19: 유형은 사용자가 만든 것(없으면 일반), 참석자는 계정에서 고르고 바깥 사람만 이름으로.
+    categoryId: null as number | null,
+    participantUserIds: [] as number[],
+    externals: [] as string[],
+    templateId: "" as string,
     visibility: "admin_only" as (typeof MEETING_VISIBILITIES)[number],
     decisionsMd: "",
     pendingActions: [] as PendingAction[],
@@ -93,6 +99,13 @@ export default function AdminMeetingsPage() {
     queryFn: () => api<{ items: Meeting[] }>("/admin/meetings"),
   });
 
+  // 템플릿 문서(회의록용) — 처음 내용을 고른다.
+  const templates = useQuery({
+    queryKey: ["meeting-templates"],
+    queryFn: () => api<{ items: { id: number; title: string; docType: string; isTemplate: boolean }[] }>("/admin/documents?isTemplate=true&type=meeting_note"),
+    select: (d) => ({ items: d.items.filter((x) => x.isTemplate && x.docType === "meeting_note") }),
+  });
+
   const { data: usersData } = useQuery({
     queryKey: ["admin-users-all"],
     queryFn: () => api<{ items: AdminUserListItem[] }>("/admin/users"),
@@ -105,11 +118,13 @@ export default function AdminMeetingsPage() {
         body: {
           title: form.title,
           meetingType: form.meetingType,
+          categoryId: form.categoryId,
+          templateId: form.templateId && form.templateId !== "none" ? Number(form.templateId) : null,
+          // 템플릿 없이 빈 문서로 시작하고 싶으면 '없음'
+          ...(form.templateId === "none" ? { bodyMd: "" } : {}),
           meetingDate: new Date(form.meetingDate).toISOString(),
-          participants: form.participantsText
-            .split(/[\n,]/)
-            .map((s) => s.trim())
-            .filter(Boolean),
+          participants: form.externals,
+          participantUserIds: form.participantUserIds,
           visibility: form.visibility,
           // bodyMd omitted on purpose: the server seeds it from the meeting
           // type's template (ADR-006), so ops edits to the template apply.
@@ -246,13 +261,16 @@ export default function AdminMeetingsPage() {
                     </Link>
                   </TableCell>
                   <TableCell className="text-sm">
-                    {MEETING_TYPE_LABEL[m.meetingType] ?? m.meetingType}
+                    {m.categoryName ?? "일반"}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {new Date(m.meetingDate).toLocaleString("ko-KR")}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground truncate max-w-40">
-                    {m.participants.length > 0 ? m.participants.join(", ") : "—"}
+                    {(() => {
+                      const n = (m.participantUserIds?.length ?? 0) + m.participants.length;
+                      return n > 0 ? `${n}명` : "—";
+                    })()}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">
@@ -288,21 +306,7 @@ export default function AdminMeetingsPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <Label>유형</Label>
-                <Select
-                  value={form.meetingType}
-                  onValueChange={(v) =>
-                    setForm({ ...form, meetingType: v as (typeof MEETING_TYPES)[number] })
-                  }
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {MEETING_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {MEETING_TYPE_LABEL[t]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <CategorySelect value={form.categoryId} onChange={(v) => setForm({ ...form, categoryId: v })} testId="meeting-category" />
               </div>
               <div>
                 <Label>공개 범위</Label>
@@ -338,22 +342,30 @@ export default function AdminMeetingsPage() {
               </div>
             </div>
             <div>
-              <Label htmlFor="participants">참석자 (쉼표 또는 줄바꿈으로 구분)</Label>
-              <Textarea
-                id="participants"
-                rows={2}
-                value={form.participantsText}
-                onChange={(e) =>
-                  setForm({ ...form, participantsText: e.target.value })
-                }
-                placeholder="홍길동, 김철수, 이영희"
+              <Label>참석자</Label>
+              <p className="mb-1.5 text-xs text-muted-foreground">운영진·멘토는 계정에서 고르고, 계정이 없는 바깥 사람은 이름을 적어 넣습니다.</p>
+              <ParticipantsPicker
+                userIds={form.participantUserIds}
+                externals={form.externals}
+                onChange={(v) => setForm({ ...form, participantUserIds: v.userIds, externals: v.externals })}
+                testId="meeting-participants"
               />
             </div>
-            <div className="rounded border border-dashed border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-              회의 본문은 선택한 <strong>회의 유형의 템플릿</strong>으로 자동 채워집니다.
-              생성 후 상세 화면에서 이어서 작성하세요. 템플릿 자체는{" "}
-              <Link href="/admin/documents" className="underline underline-offset-2">문서 &amp; 템플릿</Link>
-              에서 수정할 수 있습니다.
+            <div>
+              <Label>처음 내용 (템플릿)</Label>
+              <Select value={form.templateId || "default"} onValueChange={(v) => setForm({ ...form, templateId: v === "default" ? "" : v })}>
+                <SelectTrigger data-testid="meeting-template"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">일반 회의 템플릿 (안건·논의·보류)</SelectItem>
+                  {(templates.data?.items ?? []).map((t) => (
+                    <SelectItem key={t.id} value={String(t.id)}>{t.title}</SelectItem>
+                  ))}
+                  <SelectItem value="none">빈 문서로 시작</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="mt-1 text-xs text-muted-foreground">
+                템플릿은 <Link href="/admin/documents" className="underline underline-offset-2">문서 &amp; 템플릿</Link>에서 고치거나 새로 만듭니다.
+              </p>
             </div>
             <div>
               <Label htmlFor="decisions">결정사항 (선택)</Label>

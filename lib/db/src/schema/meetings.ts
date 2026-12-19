@@ -5,6 +5,7 @@ import {
   text,
   timestamp,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 import { opsProjectsTable } from "./ops-projects";
@@ -29,6 +30,23 @@ export type MeetingType = (typeof MEETING_TYPES)[number];
  * any route that returns meeting data. The `visibility` column is
  * stored for future mentor surface use; admin routes always return all.
  */
+/**
+ * 회의 유형 — 운영진이 직접 만들고 지운다(2026-12-19 사용자 결정, 노션 선택 칸처럼).
+ * 처음엔 하나도 없고, 유형이 없는 회의는 「일반」 이다. 유형을 지우면 그 회의들은 일반으로 돌아간다.
+ * 옛 고정 유형(`meeting_type` 텍스트, MEETING_TYPES)은 템플릿 이름표로만 남았다.
+ */
+export const meetingCategoriesTable = pgTable(
+  "meeting_categories",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({ nameUnique: uniqueIndex("meeting_categories_name_unique").on(t.name) }),
+);
+export type MeetingCategory = typeof meetingCategoriesTable.$inferSelect;
+
 export const MEETING_VISIBILITIES = ["admin_only", "mentor_visible"] as const;
 export type MeetingVisibility = (typeof MEETING_VISIBILITIES)[number];
 
@@ -42,8 +60,12 @@ export const meetingsTable = pgTable(
       .default("general")
       .$type<MeetingType>(),
     meetingDate: timestamp("meeting_date", { withTimezone: true }).notNull(),
-    /** Free-form participant labels (names or emails). */
+    /** 바깥 참석자 이름(계정이 없는 사람). 계정이 있는 참석자는 participant_user_ids. */
     participants: text("participants").array().notNull().default([]),
+    // 계정에서 고른 참석자(운영진·멘토). 배열이라 FK 는 없다 — 지운 계정은 화면에서 빠진다.
+    participantUserIds: integer("participant_user_ids").array().notNull().default([]),
+    // 사용자가 만든 유형(meeting_categories). 비어 있으면 「일반」.
+    categoryId: integer("category_id").references(() => meetingCategoriesTable.id, { onDelete: "set null" }),
     /**
      * Main body, seeded from the template chosen for `meetingType` (ADR-006).
      * Sections vary by meeting type, so they live in one markdown field rather

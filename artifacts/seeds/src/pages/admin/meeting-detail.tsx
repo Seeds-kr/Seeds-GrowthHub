@@ -1,11 +1,11 @@
 import { OpsProjectSelect } from "@/components/ops/OpsProjectSelect";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import ReactMarkdown from "react-markdown";
-import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
+import { NotionEditor } from "@/components/editor/NotionEditor";
+import { CategorySelect, ParticipantsPicker } from "@/components/meetings/MeetingPickers";
+import { useAutosave, autosaveLabel } from "@/hooks/use-autosave";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DesktopOnly } from "@/components/DesktopOnly";
-import { useIsDesktop } from "@/hooks/use-desktop";
 import { api, ApiError } from "@/lib/mvp3-api";
 import {
   type MeetingDetail,
@@ -49,88 +49,126 @@ type AdminUserListItem = {
 };
 
 /**
- * Editable markdown section. Meeting notes previously had no edit path at all —
- * you could only create. Inline per-section editing (design/05 §3.4) rather
- * than a split view, because a single section is too narrow to split.
+ * 노션처럼 바로 쓰는 회의록(2026-12-19 피드백). 따로 「편집」 을 누르지 않고, 운영진 누구나 들어와서
+ * 쓰면 잠깐 멈출 때마다 자동 저장된다. 그사이 다른 사람이 고쳤으면 덮지 않고 묻는다.
+ * 결정사항은 따로 둔다(ADR-006 — 인수인계·감사에서 결정만 뽑아 본다).
  */
-function MarkdownSection({
-  title,
-  source,
-  hint,
-  onSave,
-  saving,
-  meetingId,
-}: {
-  title: string;
-  source: string;
-  hint?: string;
-  onSave: (next: string) => void;
-  saving: boolean;
-  meetingId: number;
-}) {
-  const isDesktop = useIsDesktop();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(source);
-  const hasContent = source.trim().length > 0;
+function LiveMeeting({ data }: { data: MeetingDetail }) {
+  const qc = useQueryClient();
+  const save = useAutosave(`/admin/meetings/${data.id}`, data.updatedAt);
+  const [title, setTitle] = useState(data.title);
+  const [body, setBody] = useState(data.bodyMd);
+  const [decisions, setDecisions] = useState(data.decisionsMd);
+  const [categoryId, setCategoryId] = useState<number | null>(data.categoryId ?? null);
+  const [people, setPeople] = useState({ userIds: data.participantUserIds ?? [], externals: data.participants });
+  const [visibility, setVisibility] = useState(data.visibility);
+  const [when, setWhen] = useState(() => toLocalInput(data.meetingDate));
 
-  const start = () => {
-    setDraft(source);
-    setEditing(true);
+  // 목록·연결 화면은 저장되면 새로 읽게 한다(이 화면 자체는 다시 읽지 않는다 — 쓰는 중 내용을 잃지 않게).
+  useEffect(() => {
+    if (save.status.kind === "saved") qc.invalidateQueries({ queryKey: ["admin-meetings"] });
+  }, [save.status, qc]);
+
+  const takeTheirs = () => {
+    if (save.status.kind !== "conflict") return;
+    const c = save.status.current as unknown as MeetingDetail;
+    setTitle(c.title);
+    setBody(c.bodyMd);
+    setDecisions(c.decisionsMd);
+    setCategoryId(c.categoryId ?? null);
+    setPeople({ userIds: c.participantUserIds ?? [], externals: c.participants });
+    setVisibility(c.visibility);
+    setWhen(toLocalInput(c.meetingDate));
+    save.acceptTheirs(c.updatedAt);
   };
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
-        <div>
-          <CardTitle className="text-base">{title}</CardTitle>
-          {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-1 flex items-center justify-end gap-2 text-xs text-muted-foreground" aria-live="polite" data-testid="autosave-status">
+        {autosaveLabel(save.status)}
+      </div>
+      {save.status.kind === "conflict" ? (
+        <div className="mb-4 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm dark:bg-amber-950/30" role="alert">
+          <p className="font-medium">이 회의록을 그사이 다른 사람이 고쳤습니다.</p>
+          <p className="mt-1 text-xs text-muted-foreground">내가 쓴 내용은 아직 저장되지 않았습니다. 어느 쪽을 남길지 골라 주세요.</p>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" variant="outline" onClick={takeTheirs}>그 사람이 고친 내용 불러오기</Button>
+            <Button size="sm" onClick={save.overwrite}>내 내용으로 덮기</Button>
+          </div>
         </div>
-        {editing ? (
-          <div className="flex shrink-0 gap-1">
-            <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={saving}>
-              취소
-            </Button>
-            <Button
-              size="sm"
-              disabled={saving}
-              onClick={() => {
-                onSave(draft);
-                setEditing(false);
-              }}
-            >
-              저장
-            </Button>
-          </div>
-        ) : isDesktop ? (
-          /* W11 (design/05 §6.2) — 편집 모드 is C tier. Reading the note stays
-             A/B, so only the entry point disappears below `lg`. */
-          <Button size="sm" variant="outline" className="shrink-0" onClick={start}>
-            편집
-          </Button>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        {editing ? (
-          /* Still guarded even though the button is hidden below `lg`: the
-             window can be narrowed while a section is already open. */
-          <DesktopOnly feature="회의록 편집">
-            <MarkdownEditor
-              rows={14}
-              value={draft}
-              onChange={setDraft}
-              uploadTarget={{ linkedObjectType: "meeting", linkedObjectId: meetingId }}
-            />
-          </DesktopOnly>
-        ) : hasContent ? (
-          <div className="prose prose-sm max-w-none dark:prose-invert">
-            <ReactMarkdown>{source}</ReactMarkdown>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground italic">비어있음</p>
-        )}
-      </CardContent>
-    </Card>
+      ) : null}
+
+      <input
+        value={title}
+        onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim()) save.change({ title: e.target.value.trim() }); }}
+        className="w-full bg-transparent text-3xl font-serif font-bold outline-none placeholder:text-muted-foreground/50"
+        placeholder="제목 없음"
+        aria-label="회의 제목"
+        data-testid="meeting-title"
+      />
+
+      <dl className="mt-4 grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">유형</dt>
+        <dd className="max-w-xs"><CategorySelect value={categoryId} onChange={(v) => { setCategoryId(v); save.change({ categoryId: v }); }} testId="meeting-detail-category" /></dd>
+        <dt className="text-muted-foreground">일시</dt>
+        <dd>
+          <Input
+            type="datetime-local"
+            className="h-9 w-56"
+            value={when}
+            onChange={(e) => { setWhen(e.target.value); if (e.target.value) save.change({ meetingDate: new Date(e.target.value).toISOString() }); }}
+          />
+        </dd>
+        <dt className="text-muted-foreground">공개 범위</dt>
+        <dd className="max-w-xs">
+          <Select value={visibility} onValueChange={(v) => { setVisibility(v as typeof visibility); save.change({ visibility: v }); }}>
+            <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {(Object.keys(MEETING_VISIBILITY_LABEL) as (keyof typeof MEETING_VISIBILITY_LABEL)[]).map((k) => (
+                <SelectItem key={k} value={k}>{MEETING_VISIBILITY_LABEL[k]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </dd>
+        <dt className="self-start pt-1 text-muted-foreground">참석자</dt>
+        <dd>
+          <ParticipantsPicker
+            userIds={people.userIds}
+            externals={people.externals}
+            onChange={(v) => { setPeople(v); save.change({ participantUserIds: v.userIds, participants: v.externals }); }}
+            testId="meeting-detail-participants"
+          />
+        </dd>
+      </dl>
+
+      <hr className="my-6 border-border" />
+      <NotionEditor
+        value={body}
+        onChange={(md) => { setBody(md); save.change({ bodyMd: md }); }}
+        uploadTarget={{ linkedObjectType: "meeting", linkedObjectId: data.id }}
+        testId="meeting-body-editor"
+      />
+
+      <h2 className="mt-10 flex items-baseline gap-2 border-b pb-1.5 text-lg font-semibold">
+        결정사항
+        <span className="text-xs font-normal text-muted-foreground">인수인계·감사에서 따로 모아 보는 칸입니다</span>
+      </h2>
+      <NotionEditor
+        value={decisions}
+        onChange={(md) => { setDecisions(md); save.change({ decisionsMd: md }); }}
+        placeholder="정한 것을 한 줄씩 적으세요."
+        className="mt-3"
+        uploadTarget={{ linkedObjectType: "meeting", linkedObjectId: data.id }}
+        testId="meeting-decisions-editor"
+      />
+    </div>
   );
+}
+
+function toLocalInput(iso: string) {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export default function AdminMeetingDetailPage() {
@@ -259,60 +297,27 @@ export default function AdminMeetingDetailPage() {
         <OpsProjectSelect compact value={data.opsProjectId ?? null} onChange={(v) => linkProject.mutate(v)} testId="meeting-detail-ops-project" />
       </div>
 
-      <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-3xl font-serif font-bold">{data.title}</h1>
-          <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
-            <Badge variant="outline">
-              {MEETING_TYPE_LABEL[data.meetingType] ?? data.meetingType}
-            </Badge>
-            <Badge variant="outline">
-              {MEETING_VISIBILITY_LABEL[data.visibility] ?? data.visibility}
-            </Badge>
-            <span>·</span>
-            <span>{new Date(data.meetingDate).toLocaleString("ko-KR")}</span>
-            {data.participants.length > 0 ? (
-              <>
-                <span>·</span>
-                <span>참석: {data.participants.join(", ")}</span>
-              </>
-            ) : null}
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setOpen(true)} data-testid="btn-new-action-item">
-            <Plus className="w-4 h-4 mr-1" /> 액션 아이템 추가
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (confirm("이 회의록을 삭제하시겠습니까? 연결된 액션 아이템의 출처 참조도 끊깁니다.")) {
-                removeMeeting.mutate();
-              }
-            }}
-          >
-            <Trash2 className="w-4 h-4" />
-          </Button>
-        </div>
+      <div className="mb-4 flex justify-end gap-2">
+        <Button onClick={() => setOpen(true)} data-testid="btn-new-action-item">
+          <Plus className="w-4 h-4 mr-1" /> 액션 아이템 추가
+        </Button>
+        <Button
+          variant="outline"
+          aria-label="회의록 삭제"
+          onClick={() => {
+            if (confirm("이 회의록을 삭제하시겠습니까? 연결된 액션 아이템의 출처 참조도 끊깁니다.")) {
+              removeMeeting.mutate();
+            }
+          }}
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <MarkdownSection
-          title="회의 내용"
-          source={data.bodyMd}
-          onSave={(bodyMd) => updateMeeting.mutate({ bodyMd })}
-          saving={updateMeeting.isPending}
-          meetingId={id}
-        />
-        <MarkdownSection
-          title="결정사항"
-          source={data.decisionsMd}
-          hint="모든 회의 유형에서 별도로 관리됩니다 — 인수인계와 감사의 기준입니다."
-          onSave={(decisionsMd) => updateMeeting.mutate({ decisionsMd })}
-          saving={updateMeeting.isPending}
-          meetingId={id}
-        />
+      {/* key: 다른 회의록으로 옮기면 편집 상태를 새로 시작한다. */}
+      <LiveMeeting key={data.id} data={data} />
 
+      <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-4">
         {(data.agendaMd.trim() || data.pendingMd.trim() || data.notesMd.trim()) && (
           <Card className="border-dashed">
             <CardHeader>
