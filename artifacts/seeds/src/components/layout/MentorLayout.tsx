@@ -18,10 +18,10 @@ const MENTOR_NAV = [
   { href: "/mentor", label: "홈" },
   { href: "/mentor/teams", label: "담당 팀" },
   { href: "/mentor/feedback", label: "내 피드백" },
-  { href: "/mentor/interview-times", label: "면접 시간" },
+  { href: "/mentor/evaluations", label: "평가" },
   { href: "/mentor/profile", label: "내 프로필" },
 ];
-// `/people` 과 `/evaluator` 를 뺐다. 둘 다 멘토 셸 밖이라 누르면 헤더가 통째로
+// `/people` 을 뺐다(평가는 2026-12-19 부터 멘토 틀 안의 「평가」 — /mentor/evaluations). 둘 다 멘토 셸 밖이라 누르면 헤더가 통째로
 // 바뀌고 — /people 은 공개 사이트 헤더라 로그인한 멘토에게 "로그인·지원하기"가
 // 뜬다 — 멘토 화면으로 돌아올 링크가 하나도 없었다. 헤더에 있으면 "여기 안의
 // 화면"으로 읽히는데 실제로는 나가는 문이었다.

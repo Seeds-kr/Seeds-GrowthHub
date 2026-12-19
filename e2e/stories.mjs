@@ -1237,10 +1237,22 @@ console.log("\n── 평가위원 ───────────────
   const need = () => { if (!ok) throw blocked("평가위원으로 쓸 계정 미설정 또는 로그인 실패"); };
   let appId = null;
 
-  await story("E1", "심사 중인 지원서 목록을 확인한다(배정 없이)", async () => {
+  await story("E1", "멘토 「평가」에서 심사 중인 지원서 목록을 확인한다(배정 없이)", async () => {
     need();
-    await p.goto(BASE + "/evaluator", { waitUntil: "networkidle" });
+    // 2026-12-19: 멘토 평가는 멘토 틀 안 「평가」(지원서 평가 · 면접 시간·면접관 탭). 홈 카드에서 들어간다.
+    await p.goto(BASE + "/mentor", { waitUntil: "networkidle" });
+    await p.waitForTimeout(900);
+    const card = p.getByTestId("mentor-eval-card");
+    if (!(await card.count())) throw new Error("멘토 홈에 평가·면접 카드가 없음");
+    if ((await card.innerText()).includes("배정")) throw new Error("홈 카드에 아직 '배정' 문구가 있음");
+    await card.getByRole("link", { name: /지원서 평가/ }).click();
     await p.waitForTimeout(1100);
+    if (!p.url().endsWith("/mentor/evaluations")) throw new Error(`홈 카드가 엉뚱한 곳으로 감: ${p.url()}`);
+    if (!(await p.getByTestId("mentor-eval-tabs").count())) throw new Error("평가 탭 줄이 없음");
+    // 옛 주소는 멘토 틀 안으로 넘어간다
+    await p.goto(BASE + "/evaluator", { waitUntil: "networkidle" });
+    await p.waitForTimeout(900);
+    if (!p.url().endsWith("/mentor/evaluations")) throw new Error(`/evaluator 가 멘토 평가로 안 넘어감: ${p.url()}`);
     const rows = p.locator('[data-testid^="row-assignment-"]');
     const n = await rows.count();
     await shot(p, "E1-dashboard");
@@ -1259,7 +1271,7 @@ console.log("\n── 평가위원 ───────────────
   await story("E2", "지원서를 열어 내용을 읽는다", async () => {
     need();
     if (!appId) throw blocked("E1 에서 지원서 id 를 못 얻음");
-    await p.goto(BASE + `/evaluator/applications/${appId}`, { waitUntil: "networkidle" });
+    await p.goto(BASE + `/mentor/evaluations/applications/${appId}`, { waitUntil: "networkidle" });
     await p.waitForTimeout(1200);
     const t = (await p.locator("main").innerText()).trim();
     if (t.length < 100) throw new Error(`내용이 사실상 비어 있음 (${t.length}자)`);
@@ -1269,7 +1281,7 @@ console.log("\n── 평가위원 ───────────────
   await story("E3", "평가를 작성해 제출한다", async () => {
     need();
     if (!appId) throw blocked("E1 에서 지원서 id 를 못 얻음");
-    await p.goto(BASE + `/evaluator/applications/${appId}`, { waitUntil: "networkidle" });
+    await p.goto(BASE + `/mentor/evaluations/applications/${appId}`, { waitUntil: "networkidle" });
     await p.waitForTimeout(1200);
     const comment = p.locator('[data-testid="input-comment"]');
     if (!(await comment.count())) throw new Error("평가 의견 입력칸이 없음");
@@ -1306,10 +1318,27 @@ console.log("\n── 평가위원 ───────────────
 
   await story("E4", "심사 대상이 아닌 지원서에 접근한다", async () => {
     need();
-    const r = await expect404(p, "/evaluator/applications/99999");
+    const r = await expect404(p, "/mentor/evaluations/applications/99999");
     if (r.is403) throw new Error(`403 이 노출됨: ${r.body}`);
     if (!r.is404) throw new Error(`차단되지 않음. 본문="${r.body}"`);
     return "없는/심사 밖 지원서 → 404";
+  });
+
+  await story("E5", "멘토 「평가」의 면접 탭에서 시간 표와 예약된 면접을 본다", async () => {
+    need();
+    await p.goto(BASE + "/mentor/evaluations", { waitUntil: "networkidle" });
+    await p.waitForTimeout(800);
+    await p.getByTestId("mentor-eval-tabs").getByRole("link", { name: /면접 시간/ }).click();
+    await p.waitForTimeout(1200);
+    if (!p.url().endsWith("/mentor/evaluations/interviews")) throw new Error(`면접 탭 주소 ${p.url()}`);
+    const grid = await p.locator('[data-testid="interview-grid"], [data-testid="interview-grid-empty"]').count();
+    if (!grid) throw new Error("면접 시간 표(또는 빈 안내)가 없음");
+    await p.goto(BASE + "/mentor/interview-times", { waitUntil: "networkidle" });
+    await p.waitForTimeout(700);
+    if (!p.url().endsWith("/mentor/evaluations/interviews")) throw new Error(`옛 면접 시간 주소가 안 넘어감: ${p.url()}`);
+    const nav = await p.locator("header").innerText();
+    if (/면접 시간/.test(nav) || !/평가/.test(nav)) throw new Error(`멘토 메뉴: ${nav.replace(/\s+/g, " ").slice(0, 120)}`);
+    return "탭 → 시간 표 · 옛 주소 넘김 · 메뉴는 「평가」 하나";
   });
 
   await c.close();

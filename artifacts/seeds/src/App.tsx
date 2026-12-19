@@ -52,6 +52,9 @@ const AdminSiteContent = page(() => import("@/pages/admin/site-content"));
 const EvaluatorDashboard = page(() => import("@/pages/evaluator/dashboard"));
 const EvaluatorApplicationDetail = page(() => import("@/pages/evaluator/application-detail"));
 const MentorInterviewTimes = page(() => import("@/pages/mentor/interview-times"));
+const MentorEvaluations = page(() => import("@/pages/mentor/evaluations"));
+const EvaluatorRedirectList = page(() => import("@/pages/evaluator/redirect").then((m) => ({ default: () => <m.EvaluatorRedirect /> })));
+const EvaluatorRedirectDetail = page(() => import("@/pages/evaluator/redirect").then((m) => ({ default: () => <m.EvaluatorRedirect detail /> })));
 
 const MentorDashboard = page(() => import("@/pages/mentor/dashboard"));
 const MentorTeams = page(() => import("@/pages/mentor/teams"));
@@ -242,15 +245,20 @@ function Router() {
       <Route path="/admin/attendance" component={AdminAttendance} />
       <Route path="/admin/reports" component={AdminReports} />
 
-      <Route path="/evaluator" component={EvaluatorDashboard} />
-      <Route path="/evaluator/applications/:id" component={EvaluatorApplicationDetail} />
+      {/* 옛 평가 주소 → 역할에 맞는 틀 안의 평가(2026-12-19). */}
+      <Route path="/evaluator" component={EvaluatorRedirectList} />
+      <Route path="/evaluator/applications/:id" component={EvaluatorRedirectDetail} />
 
       <Route path="/mentor" component={MentorDashboard} />
       <Route path="/mentor/teams" component={MentorTeams} />
       <Route path="/mentor/projects/:id" component={MentorProjectDetail} />
       <Route path="/mentor/feedback" component={MentorFeedback} />
       <Route path="/mentor/profile" component={MentorProfile} />
-      <Route path="/mentor/interview-times" component={MentorInterviewTimes} />
+      {/* 멘토 「평가」 — 지원서 평가와 면접 시간·면접관을 한곳에(2026-12-19). */}
+      <Route path="/mentor/evaluations" component={MentorEvaluations} />
+      <Route path="/mentor/evaluations/interviews" component={MentorInterviewTimes} />
+      <Route path="/mentor/evaluations/applications/:id" component={EvaluatorApplicationDetail} />
+      <Route path="/mentor/interview-times"><Redirect to="/mentor/evaluations/interviews" replace /></Route>
 
       <Route path="/student/login" component={StudentLogin} />
       <Route path="/student" component={StudentDashboard} />
