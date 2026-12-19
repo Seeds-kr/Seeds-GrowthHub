@@ -394,8 +394,28 @@ console.log("\n── 운영진 ────────────────
     await p.locator('[data-testid^="person-row-u"]', { hasText: name }).click();
     await p.getByTestId("person-sheet").waitFor({ timeout: 5000 });
     if ((await p.locator("#pf-roleTitle").inputValue()) !== "주행 직함") throw new Error("새로고침 후 프로필 직함이 안 남음");
+
+    // 계정 이름 바꾸기(2026-12-19) — 총괄·시스템 권한 운영진은 계정 칸에서 이름을 고친다.
+    const nameInput = p.getByTestId("input-account-name");
+    if (!(await nameInput.count())) throw new Error("계정 칸에 이름 입력이 없음(시스템 권한 운영진인데)");
+    const saveName = p.getByTestId("button-save-account-name");
+    await nameInput.fill("   ");
+    if (!(await saveName.isDisabled())) throw new Error("빈 이름인데 저장 버튼이 눌림");
+    const renamed = `${name} 바뀜`;
+    await nameInput.fill(renamed);
+    await saveName.click();
+    await p.waitForTimeout(1200);
     await p.keyboard.press("Escape");
-    return "추가 → 로그인 링크 → 목록(멘토) → 패널(계정·공개 프로필·평가) → 직함 저장·새로고침 유지";
+    await p.reload({ waitUntil: "networkidle" });
+    await p.getByPlaceholder("이름·이메일·소속 검색").fill(renamed);
+    await p.waitForTimeout(400);
+    const renamedRow = p.locator('[data-testid^="person-row-u"]', { hasText: renamed });
+    if ((await renamedRow.count()) !== 1) throw new Error(`바꾼 이름으로 목록에 안 보임(${await renamedRow.count()})`);
+    await renamedRow.click();
+    await p.getByTestId("person-sheet").waitFor({ timeout: 5000 });
+    if ((await p.getByTestId("input-account-name").inputValue()) !== renamed) throw new Error("새로고침 후 계정 이름이 안 남음");
+    await p.keyboard.press("Escape");
+    return "추가 → 로그인 링크 → 목록(멘토) → 패널(계정·공개 프로필·평가) → 직함 저장·새로고침 유지 → 계정 이름 바꾸기·빈 이름 막힘·새로고침 유지";
   });
 
   await story("O9", "과제를 만들어 학생에게 낸다", async () => {

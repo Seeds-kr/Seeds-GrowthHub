@@ -278,6 +278,9 @@ function AccountSection({ person, canAccount }: { person: Person; canAccount: bo
   const u = person.user;
   const [link, setLink] = useState<string | null>(null);
   const [email, setEmail] = useState("");
+  // 계정 이름 — 로그인 계정에 붙는 이름(운영진 화면·평가·감사 로그에 보이는 이름). 공개 프로필 이름과는 따로다.
+  const [accountName, setAccountName] = useState(u?.name ?? "");
+  useEffect(() => setAccountName(u?.name ?? ""), [u?.id, u?.name]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["admin", "users"] }); qc.invalidateQueries({ queryKey: ["admin-people"] }); };
 
   const setActive = useMutation({
@@ -285,6 +288,12 @@ function AccountSection({ person, canAccount }: { person: Person; canAccount: bo
     onSuccess: (_d, v) => { refresh(); toast({ title: v ? "활성화했습니다" : "비활성화했습니다" }); },
     onError: (e) => toast({ title: "실패", description: errText(e), variant: "destructive" }),
   });
+  const rename = useMutation({
+    mutationFn: (name: string) => api(`/admin/users/${u!.id}`, { method: "PATCH", body: { name } }),
+    onSuccess: () => { refresh(); toast({ title: "이름을 바꿨습니다" }); },
+    onError: (e) => toast({ title: "이름을 바꾸지 못했습니다", description: errText(e), variant: "destructive" }),
+  });
+  const nameDirty = !!u && accountName.trim() !== "" && accountName.trim() !== u.name;
   const resetLink = useMutation({
     mutationFn: () => api<{ activationPath: string }>(`/admin/users/${u!.id}/activation-token`, { method: "POST" }),
     onSuccess: (r) => setLink(r.activationPath),
@@ -300,6 +309,27 @@ function AccountSection({ person, canAccount }: { person: Person; canAccount: bo
     <Section title="계정">
       {u ? (
         <>
+          {canAccount ? (
+            <div className="space-y-1">
+              <Label htmlFor="account-name" className="text-xs">이름</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="account-name"
+                  value={accountName}
+                  maxLength={100}
+                  onChange={(e) => setAccountName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && nameDirty) rename.mutate(accountName.trim()); }}
+                  data-testid="input-account-name"
+                />
+                <Button size="sm" variant="outline" disabled={!nameDirty || rename.isPending} onClick={() => rename.mutate(accountName.trim())} data-testid="button-save-account-name">
+                  이름 저장
+                </Button>
+              </div>
+              {person.profile ? (
+                <p className="text-xs text-muted-foreground">공개 사이트에 보이는 이름은 아래 '공개 프로필'에서 따로 바꿉니다.</p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-sm font-medium">로그인 허용</div>
